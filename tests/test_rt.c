@@ -294,6 +294,89 @@ static void test_conditions(void)
 }
 
 /* ------------------------------------------------------------------ */
+/* Test : codes d'erreur (cahier des charges, section 11.2)            */
+/* ------------------------------------------------------------------ */
+
+/*
+ * Garde-fou contre la derive numero/libelle.
+ *
+ * Avant leur alignement sur la section 11.2, les codes etaient ecrits en dur a
+ * l'appel (division par zero levee sous 11, RESUME sous 6 et 8, etiquette
+ * inconnue sous 9) alors que la table de events.c disait autre chose : ERR et
+ * ERR$ pouvaient donc se contredire. Ces assertions verifient que chaque code
+ * leve par l'interprete porte bien le numero ET le libelle du cahier.
+ */
+static void test_error_codes(void)
+{
+    gfa_runtime *rt;
+    gfa_bytecode *bc;
+
+    printf("\n--- Error codes (cahier 11.2) ---\n");
+
+    /* gfa_runtime_init() initialise la table des messages via gfa_events_init(). */
+    rt = gfa_runtime_init();
+    TEST_ASSERT(rt != NULL, "runtime init for error table");
+
+    /* Libelles officiels des codes leves par l'interprete */
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_DIV_ZERO),
+                        "Division by zero") == 0, "#0 Division by zero");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_NOT_IMPLEMENTED),
+                        "Function or command not yet implemented") == 0,
+                "#9 not implemented");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_ARRAY_NOT_DIMENSIONED),
+                        "Array not dimensioned") == 0, "#15 array not dimensioned");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_LABEL_NOT_FOUND),
+                        "Label not found") == 0, "#20 label not found");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_MAT_DIFFERENT_ORDER),
+                        "Matrices are of different order") == 0,
+                "#81 matrices of different order");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_MAT_PRODUCT_UNDEF),
+                        "Matrix product not defined") == 0,
+                "#83 matrix product not defined");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_NON_SQUARE_MATRIX),
+                        "Non square matrix") == 0, "#86 non square matrix");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_RESUME_NOT_POSSIBLE),
+                        "Resume (next) not possible Fatal, For or Local") == 0,
+                "#92 resume not possible");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_STACK),
+                        "Stack error") == 0, "#93 stack error");
+
+    /* Extensions de l'emulateur : creneau reserve 94-97, jamais un code GFA */
+    TEST_ASSERT(gfa_error_get_string(GFA_ERR_EMU_FILE_NOT_FOUND)[0] != '\0',
+                "#94 extension emulateur documentee");
+    TEST_ASSERT(strcmp(gfa_error_get_string(GFA_ERR_EMU_INTERNAL),
+                        "Internal emulator error") == 0,
+                "#95 internal emulator error");
+
+    /* Numeros reserves ou retires par GFA : rien a reproduire */
+    TEST_ASSERT(strcmp(gfa_error_get_string(7), "Undefined error") == 0,
+                "#7 reserve reste Undefined error");
+
+    /* Bornes de la table */
+    TEST_ASSERT(strcmp(gfa_error_get_string(-1), "Undefined error") == 0,
+                "code -1 hors table");
+    TEST_ASSERT(strcmp(gfa_error_get_string(101), "Undefined error") == 0,
+                "code 101 hors table");
+
+    /*
+     * Bout-en-bout : la division par zero doit lever le code OFFICIEL 0.
+     * ERR valant deja 0 en l'absence d'erreur, seule l'empreinte laissee dans le
+     * runtime prouve que l'erreur a bien ete declenchee (et non ignoree).
+     */
+    bc = gfa_bytecode_create();
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, (double)10);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, (double)0);
+    gfa_bytecode_emit(bc, OP_DIV);
+    gfa_bytecode_emit(bc, OP_END);
+    TEST_ASSERT(gfa_runtime_load(rt, bc) == 0, "div-by-zero program loaded");
+    gfa_runtime_execute(rt);
+    TEST_ASSERT(rt->error_code == GFA_ERR_DIV_ZERO,
+                "division par zero leve le code #0 (et non l'ancien 11)");
+
+    gfa_runtime_shutdown(rt);
+}
+
+/* ------------------------------------------------------------------ */
 /* Test : Tableaux                                                    */
 /* ------------------------------------------------------------------ */
 
@@ -1650,6 +1733,7 @@ int main(void)
     test_variables();
     test_value_stack();
     test_bytecode();
+    test_error_codes();
     test_simple_execution();
     test_conditions();
     test_arrays();

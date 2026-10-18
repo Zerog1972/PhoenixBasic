@@ -1069,8 +1069,11 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                             }
                             rt->running = 0;
                             if (rc_ch != 0) {
-                                /* 19 = fichier introuvable (code GFA) */
-                                runtime_error(rt, 19, "CHAIN: fichier introuvable");
+                                /* La section 11.2 ne definit pas de code « fichier
+                                 * introuvable » : le GFA officiel remonte l'erreur DOS,
+                                 * hors de sa table. On utilise donc le creneau reserve 94,
+                                 * ce qui garde ERR distinct des codes GFA existants. */
+                                runtime_error(rt, GFA_ERR_EMU_FILE_NOT_FOUND, NULL);
                             }
                             if (rc_ch < 0) return rc_ch;
                                 if (rc_ch == 0) return VM_RET0;

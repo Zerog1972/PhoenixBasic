@@ -1240,7 +1240,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 if (v1) {
                     int code = (int)gfa_value_to_long(v1);
                     os_mem_free(v1);
-                    if (!runtime_error(rt, code, gfa_error_get_string(code))) {
+                    if (!runtime_error(rt, code, NULL)) {
                         return -1;
                     }
                     /* runtime_error jumped to handler, resume_ip is set */
@@ -1257,7 +1257,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     int code = (int)gfa_value_to_long(v1);
                     os_mem_free(v1);
                     rt->fatal_error = 1;
-                    if (!runtime_error(rt, code, gfa_error_get_string(code))) {
+                    if (!runtime_error(rt, code, NULL)) {
                         return -1;
                     }
                     return VM_RET0;
@@ -1268,7 +1268,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
         case OP_RESUME:
             /* operand: 0 = RESUME, 1 = RESUME NEXT */
             if (rt->fatal_error) {
-                runtime_error(rt, 6, "RESUME after FATAL not allowed");
+                runtime_error(rt, GFA_ERR_RESUME_NOT_POSSIBLE, "after FATAL");
                 return -1;
             }
             if (rt->resume_ip >= 0) {
@@ -1278,7 +1278,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 gfa_error_clear();
                 return VM_RET0;
             }
-            runtime_error(rt, 8, "RESUME without error handler");
+            runtime_error(rt, GFA_ERR_RESUME_NOT_POSSIBLE, "no pending error");
             return -1;
 
         case OP_GEMDOS:
@@ -1887,7 +1887,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     (sub == MAT_OP_DET || sub == MAT_OP_RANG ||
                      sub == MAT_OP_NORM)) {
                     ret = gfa_matrix_scalar(rt, sub, src1);
-                    if (ret != 0 && !runtime_error(rt, ret, "MAT error"))
+                    if (ret != 0 && !runtime_error(rt, ret, NULL))
                         return -1;
                     break;
                 }
@@ -1944,7 +1944,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 ret = gfa_matrix_exec(rt, sub, target, src1, src2,
                                       has_value, value);
                 if (ret != 0) {
-                    if (!runtime_error(rt, ret, "MAT error"))
+                    if (!runtime_error(rt, ret, NULL))
                         return -1;
                 }
             }
@@ -1977,9 +1977,16 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                         pm->value.arr.data != NULL)
                         pm->value.arr.is_matrix = 1;
                 }
-                if (gfa_matrix_scalar_value(rt, sub_ex, mname, &mv) != 0) {
-                    if (!runtime_error(rt, 17, "MAT error"))
-                        return -1;
+                {
+                    /* Le module matriciel renvoie deja le code 11.2 qui convient
+                     * (matrice absente, non carree, taille hors limites...) : on le
+                     * remonte tel quel au lieu d'en inventer un ici. */
+                    int mat_rc = gfa_matrix_scalar_value(rt, sub_ex, mname, &mv);
+                    if (mat_rc != 0) {
+                        mv = 0.0;
+                        if (!runtime_error(rt, mat_rc, NULL))
+                            return -1;
+                    }
                 }
                 gfa_value_push_float(rt, mv);
             }

@@ -319,7 +319,7 @@ static int execute_instruction(gfa_runtime *rt)
         case OP_PUSH_VAR:
             var = (gfa_variable *)inst->operand.ptr_val;
             if (var == NULL) {
-                if (!runtime_error(rt, 42, "Variable not found"))
+                if (!runtime_error(rt, GFA_ERR_EMU_INTERNAL, "variable not bound"))
                     return -1;
                 return 0;
             }
@@ -662,7 +662,7 @@ static int execute_instruction(gfa_runtime *rt)
                 if (v1 && v2) {
                     double denom = gfa_value_to_float(v2);
                     if (fabs(denom) < 1.0e-15) {
-                        if (!runtime_error(rt, 11, "Division by zero")) {
+                        if (!runtime_error(rt, GFA_ERR_DIV_ZERO, NULL)) {
                             os_mem_free(v1); os_mem_free(v2);
                             return -1;
                         }
@@ -681,7 +681,7 @@ static int execute_instruction(gfa_runtime *rt)
                 if (v1 && v2) {
                     lval = gfa_value_to_long(v2);
                     if (lval == 0) {
-                        if (!runtime_error(rt, 11, "Division by zero")) {
+                        if (!runtime_error(rt, GFA_ERR_DIV_ZERO, NULL)) {
                             os_mem_free(v1); os_mem_free(v2);
                             return -1;
                         }
@@ -700,7 +700,7 @@ static int execute_instruction(gfa_runtime *rt)
                 if (v1 && v2) {
                     lval = gfa_value_to_long(v2);
                     if (lval == 0) {
-                        if (!runtime_error(rt, 11, "Division by zero")) {
+                        if (!runtime_error(rt, GFA_ERR_DIV_ZERO, NULL)) {
                             os_mem_free(v1); os_mem_free(v2);
                             return -1;
                         }
@@ -903,7 +903,7 @@ static int execute_instruction(gfa_runtime *rt)
         case OP_JMP:
             /* Garde : operande negatif = saut non patché (label introuvable). */
             if (operand < 0) {
-                if (!runtime_error(rt, 9, "Jump to undefined label"))
+                if (!runtime_error(rt, GFA_ERR_LABEL_NOT_FOUND, NULL))
                     return -1;
                 return 0;
             }
@@ -942,7 +942,7 @@ static int execute_instruction(gfa_runtime *rt)
             }
             /* Garde : un operande negatif = saut non patché (label introuvable). */
             if (operand < 0) {
-                if (!runtime_error(rt, 9, "Jump to undefined label"))
+                if (!runtime_error(rt, GFA_ERR_LABEL_NOT_FOUND, NULL))
                     return -1;
                 return 0;
             }
@@ -962,7 +962,7 @@ static int execute_instruction(gfa_runtime *rt)
                 }
                 return 0;
             }
-            if (!runtime_error(rt, 93, "Stack overflow"))
+            if (!runtime_error(rt, GFA_ERR_STACK, NULL))
                 return -1;
             return 0;
 
@@ -1181,7 +1181,7 @@ static int execute_instruction(gfa_runtime *rt)
 
         default:
             /* Opcode inconnu */
-            if (!runtime_error(rt, 9, "Function or command not yet implemented"))
+            if (!runtime_error(rt, GFA_ERR_NOT_IMPLEMENTED, NULL))
                 return -1;
             return 0;
     }
@@ -1197,34 +1197,39 @@ static int execute_instruction(gfa_runtime *rt)
 /* ------------------------------------------------------------------ */
 
 /*
- * runtime_error - Raise a runtime error.
- * Returns 1 if execution jumped to an ON ERROR handler, 0 otherwise.
- * When jumping: saves resume_ip, pushes call frame, sets ip to handler.
- * Caller should return 0 after a successful jump, or -1 otherwise.
+ * runtime_error - Lever une erreur d'execution.
+ *
+ * code   : code GFA pris dans gfa_error_code (events.h, section 11.2 du cahier).
+ * detail : complement de diagnostic propre a l'appel (nom d'etiquette, de
+ *          fichier...), ou NULL. Le libelle officiel n'y passe JAMAIS : il est lu
+ *          dans gfa_error_get_string(code), ce qui rend impossible toute divergence
+ *          entre le numero vu par ERR et le texte rendu par ERR$.
+ *
+ * Retourne 1 si l'execution a saute vers un gestionnaire ON ERROR, 0 sinon.
+ * En cas de saut : sauve resume_ip, empile une trame d'appel, positionne ip.
+ * L'appelant doit retourner 0 apres un saut reussi, -1 sinon.
  */
-int runtime_error(gfa_runtime *rt, int code, const char *msg)
+int runtime_error(gfa_runtime *rt, int code, const char *detail)
 {
     if (rt == NULL) return 0;
 
     rt->error_code = code;
 
     if (rt->trace_on && code != 0) {
+        char buf[32];
         os_con_output_string("Error ");
-        {
-            char buf[32];
-            sprintf(buf, "%d", code);
-            os_con_output_string(buf);
-        }
+        sprintf(buf, "%d", code);
+        os_con_output_string(buf);
         os_con_output_string(": ");
-        if (msg != NULL) {
-            os_con_output_string(msg);
+        os_con_output_string(gfa_error_get_string(code));
+        if (detail != NULL) {
+            os_con_output_string(" (");
+            os_con_output_string(detail);
+            os_con_output_char(')');
         }
         os_con_output_string(" at line ");
-        {
-            char buf[32];
-            sprintf(buf, "%d", rt->current_line);
-            os_con_output_string(buf);
-        }
+        sprintf(buf, "%d", rt->current_line);
+        os_con_output_string(buf);
         os_con_output_char('\n');
     }
 

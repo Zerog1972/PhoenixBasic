@@ -8,6 +8,7 @@
  */
 
 #include "matrix.h"
+#include "../events/events.h"   /* codes d'erreur gfa_error_code (cahier 11.2) */
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -123,6 +124,30 @@ static void mat_set(gfa_variable *m, int r, int c, double v)
 /* ------------------------------------------------------------------ */
 /* Operations elementaires                                             */
 /* ------------------------------------------------------------------ */
+
+/*
+ * Limite des noyaux a elimination (determinant, rang, inverse) : ces algorithmes
+ * travaillent dans des tampons statiques 32x32. Depasser cette taille etait
+ * auparavant une erreur silencieuse (le resultat valait 0), ce qui est pire
+ * qu'une erreur : c'est desormais code GFA_ERR_EMU_SIZE_LIMIT (#97 reserve).
+ */
+#define MAT_ELM_LIMIT 32
+
+/* Le determinant et l'inverse ne sont definis que sur les carrees (11.2 #86). */
+static int mat_check_square(gfa_variable *a)
+{
+    if (mat_rows(a) != mat_cols(a)) return GFA_ERR_NON_SQUARE_MATRIX;
+    if (mat_rows(a) > MAT_ELM_LIMIT) return GFA_ERR_EMU_SIZE_LIMIT;
+    return 0;
+}
+
+/* Rang : toutes dimensions acceptees, sous la limite des tampons. */
+static int mat_check_limit(gfa_variable *a)
+{
+    if (mat_rows(a) > MAT_ELM_LIMIT || mat_cols(a) > MAT_ELM_LIMIT)
+        return GFA_ERR_EMU_SIZE_LIMIT;
+    return 0;
+}
 
 static int mat_scale(gfa_variable *dst, double v)
 {
@@ -395,7 +420,7 @@ int gfa_matrix_print(gfa_runtime *rt, gfa_variable *m)
 {
     int r, c;
     (void)rt;
-    if (m == NULL) return 17;
+    if (m == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
     for (r = 0; r < mat_rows(m); r++) {
         os_con_output_string("  ");
         for (c = 0; c < mat_cols(m); c++) {
@@ -415,17 +440,21 @@ int gfa_matrix_scalar(gfa_runtime *rt, int sub_op, const char *src)
     char buf[64];
 
     tab = rt ? rt->globals : NULL;
-    if (tab == NULL) return 17;
+    if (tab == NULL) return GFA_ERR_EMU_INTERNAL;
     a = gfa_matrix_get(tab, src);
-    if (a == NULL) return 17;
+    if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
     if (sub_op == MAT_OP_DET) {
+        int rc = mat_check_square(a);
+        if (rc != 0) return rc;
         v = mat_det_val(a);
     } else if (sub_op == MAT_OP_RANG) {
+        int rc = mat_check_limit(a);
+        if (rc != 0) return rc;
         v = (double)mat_rang_val(a);
     } else if (sub_op == MAT_OP_NORM) {
         v = mat_norm_val(a);
     } else {
-        return 17;
+        return GFA_ERR_NOT_IMPLEMENTED;
     }
     mat_fmt_number(buf, sizeof(buf), v);
     os_con_output_string(buf);
@@ -440,19 +469,25 @@ int gfa_matrix_scalar_value(gfa_runtime *rt, int sub_op, const char *src,
     gfa_variable *a;
     double v;
 
-    if (out == NULL) return -1;
+    /* Retourne 0 ou un code d'erreur gfa_error_code, comme les autres entrees
+     * publiques de ce module : l'appelant le remonte directement a ERR. */
+    if (out == NULL) return GFA_ERR_EMU_INTERNAL;
     tab = rt ? rt->globals : NULL;
-    if (tab == NULL) return -1;
+    if (tab == NULL) return GFA_ERR_EMU_INTERNAL;
     a = gfa_matrix_get(tab, src);
-    if (a == NULL) return -1;
+    if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
     if (sub_op == MAT_OP_DET) {
+        int rc = mat_check_square(a);
+        if (rc != 0) return rc;
         v = mat_det_val(a);
     } else if (sub_op == MAT_OP_RANG) {
+        int rc = mat_check_limit(a);
+        if (rc != 0) return rc;
         v = (double)mat_rang_val(a);
     } else if (sub_op == MAT_OP_NORM) {
         v = mat_norm_val(a);
     } else {
-        return -1;
+        return GFA_ERR_NOT_IMPLEMENTED;
     }
     *out = v;
     return 0;
@@ -461,10 +496,10 @@ int gfa_matrix_scalar_value(gfa_runtime *rt, int sub_op, const char *src,
 int gfa_matrix_read_data(gfa_runtime *rt, gfa_variable *m)
 {
     int r, c;
-    if (m == NULL) return 17;
+    if (m == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
     for (r = 0; r < mat_rows(m); r++) {
         for (c = 0; c < mat_cols(m); c++) {
-            if (rt->data_ptr >= rt->data_count) return 17;
+            if (rt->data_ptr >= rt->data_count) return GFA_ERR_OUT_OF_DATA;
             mat_set(m, r, c, rt->data_values[rt->data_ptr]);
             rt->data_ptr++;
         }
@@ -501,14 +536,14 @@ int gfa_matrix_input(gfa_runtime *rt, gfa_variable *m)
     int r, c;
     double d;
     (void)rt;
-    if (m == NULL) return 17;
+    if (m == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
     for (r = 0; r < mat_rows(m); r++) {
         for (c = 0; c < mat_cols(m); c++) {
             char prompt[64];
             /* Borne demontree : "  (" + 11 chiffres + "," + 11 chiffres + ") "
                + NUL = 28 octets au pire, pour un tampon de 64. */
             sprintf(prompt, "  (%d,%d) ", r + 1, c + 1);
-            if (!mat_read_line_double(prompt, &d)) return 17;
+            if (!mat_read_line_double(prompt, &d)) return GFA_ERR_INPUT_NOT_NUMERIC;
             mat_set(m, r, c, d);
         }
     }
@@ -526,21 +561,21 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
     gfa_symbol_table *tab;
     gfa_variable *a, *b;
 
-    if (rt == NULL) return 17;
+    if (rt == NULL) return GFA_ERR_EMU_INTERNAL;
     tab = rt->globals;
 
     switch (sub_op) {
 
     case MAT_OP_CLR:
         a = gfa_matrix_get(tab, target);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         return mat_scale(a, 0.0);
 
     case MAT_OP_ONE:
         {
             int n, i, j;
             a = gfa_matrix_get(tab, target);
-            if (a == NULL) return 17;
+            if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
             n = mat_rows(a);
             if (n != mat_cols(a)) n = mat_cols(a);
             for (i = 0; i < mat_rows(a); i++)
@@ -551,18 +586,18 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
 
     case MAT_OP_SET:
         a = gfa_matrix_get(tab, target);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         if (!has_value) value = 0.0;
         return mat_scale(a, value);
 
     case MAT_OP_READ:
         a = gfa_matrix_get(tab, target);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         return gfa_matrix_read_data(rt, a);
 
     case MAT_OP_INPUT:
         a = gfa_matrix_get(tab, target);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         return gfa_matrix_input(rt, a);
 
     case MAT_OP_PRINT:
@@ -576,12 +611,12 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
 
     case MAT_OP_CPY:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         {
             int r, cc;
             gfa_variable *dst;
             dst = gfa_matrix_ensure(tab, target, mat_rows(a), mat_cols(a));
-            if (dst == NULL) return 17;
+            if (dst == NULL) return GFA_ERR_OUT_OF_MEMORY;
             for (r = 0; r < mat_rows(a); r++)
                 for (cc = 0; cc < mat_cols(a); cc++)
                     mat_set(dst, r, cc, mat_get(a, r, cc));
@@ -591,61 +626,86 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
     case MAT_OP_ADD:
         a = gfa_matrix_get(tab, src1);
         b = gfa_matrix_get(tab, src2);
-        if (a == NULL || b == NULL) return 17;
-        if (mat_add(tab, target, a, b) == NULL) return 13;
+        if (a == NULL || b == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        /* Forme verifiee avant l'appel au noyau : sans cela, un desaccord de
+         * dimensions etait confondu avec une panne d'allocation.
+         * #81 = « Matrices are of different order ». */
+        if (mat_rows(a) != mat_rows(b) || mat_cols(a) != mat_cols(b))
+            return GFA_ERR_MAT_DIFFERENT_ORDER;
+        if (mat_add(tab, target, a, b) == NULL) return GFA_ERR_OUT_OF_MEMORY;
         return 0;
 
     case MAT_OP_SUB:
         a = gfa_matrix_get(tab, src1);
         b = gfa_matrix_get(tab, src2);
-        if (a == NULL || b == NULL) return 17;
-        if (mat_sub(tab, target, a, b) == NULL) return 13;
+        if (a == NULL || b == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        if (mat_rows(a) != mat_rows(b) || mat_cols(a) != mat_cols(b))
+            return GFA_ERR_MAT_DIFFERENT_ORDER;   /* 11.2 #81 */
+        if (mat_sub(tab, target, a, b) == NULL) return GFA_ERR_OUT_OF_MEMORY;
         return 0;
 
     case MAT_OP_MUL:
         a = gfa_matrix_get(tab, src1);
         b = gfa_matrix_get(tab, src2);
-        if (a == NULL || b == NULL) return 17;
-        if (mat_mul(tab, target, a, b) == NULL) return 13;
+        if (a == NULL || b == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        /* #83 : le produit n'est defini que si cols(a) = rows(b). */
+        if (mat_cols(a) != mat_rows(b)) return GFA_ERR_MAT_PRODUCT_UNDEF;
+        if (mat_mul(tab, target, a, b) == NULL) return GFA_ERR_OUT_OF_MEMORY;
         return 0;
 
     case MAT_OP_TRANS:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
-        if (mat_trans(tab, target, a) == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        /* Transposee toujours realisable pour une matrice 2D dimensionnee :
+         * un echec ici est une panne d'allocation. */
+        if (mat_trans(tab, target, a) == NULL) return GFA_ERR_OUT_OF_MEMORY;
         return 0;
 
     case MAT_OP_INV:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
-        if (mat_inv(tab, target, a) == NULL) return 11; /* singuliere */
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        {
+            int rc = mat_check_square(a);
+            if (rc != 0) return rc;
+            /* mat_inv ne peut plus echouer que sur une matrice singuliere. */
+            if (mat_inv(tab, target, a) == NULL) return GFA_ERR_EMU_SINGULAR_MATRIX;
+        }
         return 0;
 
     case MAT_OP_DET:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
-        b = gfa_matrix_ensure(tab, target, 1, 1);
-        if (b == NULL) return 17;
-        mat_set(b, 0, 0, mat_det_val(a));
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        {
+            int rc = mat_check_square(a);
+            if (rc != 0) return rc;
+            b = gfa_matrix_ensure(tab, target, 1, 1);
+            if (b == NULL) return GFA_ERR_OUT_OF_MEMORY;
+            mat_set(b, 0, 0, mat_det_val(a));
+        }
         return 0;
 
     case MAT_OP_RANG:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
-        b = gfa_matrix_ensure(tab, target, 1, 1);
-        if (b == NULL) return 17;
-        mat_set(b, 0, 0, (double)mat_rang_val(a));
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        {
+            int rc = mat_check_limit(a);
+            if (rc != 0) return rc;
+            b = gfa_matrix_ensure(tab, target, 1, 1);
+            if (b == NULL) return GFA_ERR_OUT_OF_MEMORY;
+            mat_set(b, 0, 0, (double)mat_rang_val(a));
+        }
         return 0;
 
     case MAT_OP_NORM:
         a = gfa_matrix_get(tab, src1);
-        if (a == NULL) return 17;
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         b = gfa_matrix_ensure(tab, target, 1, 1);
-        if (b == NULL) return 17;
+        if (b == NULL) return GFA_ERR_OUT_OF_MEMORY;
         mat_set(b, 0, 0, mat_norm_val(a));
         return 0;
 
     default:
-        return 17;
+        /* sous-operation MAT non prise en charge par l'emulateur */
+        return GFA_ERR_NOT_IMPLEMENTED;
     }
 }

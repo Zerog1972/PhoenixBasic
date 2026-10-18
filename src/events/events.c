@@ -65,35 +65,114 @@ static void init_error_messages(void)
         g_error_messages[i] = "Undefined error";
     }
 
-    g_error_messages[0]  = "Division by zero";
-    g_error_messages[1]  = "Overflow";
-    g_error_messages[2]  = "Not Integer -2147483648 .. 2147483647";
-    g_error_messages[3]  = "Not Byte 0 .. 255";
-    g_error_messages[4]  = "Not Word -32768 .. 32767";
-    g_error_messages[5]  = "Square root only for positive numbers";
-    g_error_messages[6]  = "Logarithm only for numbers greater than zero";
-    g_error_messages[8]  = "Out of memory";
-    g_error_messages[10] = "String too long max. 32767 characters";
-    g_error_messages[14] = "Array dimensioned twice";
-    g_error_messages[15] = "Array not dimensioned";
-    g_error_messages[16] = "Array index too large";
-    g_error_messages[19] = "Procedure not found";
-    g_error_messages[20] = "Label not found";
-    g_error_messages[22] = "File already open";
-    g_error_messages[23] = "File # wrong";
-    g_error_messages[24] = "File not open";
-    g_error_messages[26] = "End of file reached";
-    g_error_messages[30] = "Merge - Not an ASCII file";
-    g_error_messages[32] = "Syntax error program aborted";
-    g_error_messages[34] = "Out of data";
-    g_error_messages[37] = "Disk full";
-    g_error_messages[42] = "Parameter missing";
-    g_error_messages[48] = "Open R Record length wrong";
-    g_error_messages[49] = "Too many R-files (max 31)";
-    g_error_messages[50] = "Not an R-File";
-    g_error_messages[69] = "ENDFUNC without RETURN";
-    g_error_messages[98] = "Command only available on STE";
-    g_error_messages[100]= "GFA BASIC Version";
+/*
+ * Table des messages d'erreur : reproduction fidele, enonce par enonce, de la
+ * section 11.2 du cahier des charges. Les numeros sont ceux de l'enum
+ * gfa_error_code (events.h) ; les deux doivent rester synchrones.
+ *
+ * Les numeros reserves ou retires par GFA (7, 36, 51, 53, 56 a 59, 63, 70,
+ * 73 a 79, 89) gardent le libelle par defaut « Undefined error » : la table
+ * officielle ne dit rien d'eux, il n'y a donc rien a reproduire.
+ *
+ * Le creneau reserve 94-97 porte les quatre extensions de l'emulateur (EMU),
+ * justifiees chacune en commentaire.
+ */
+    g_error_messages[GFA_ERR_DIV_ZERO]              = "Division by zero";
+    g_error_messages[GFA_ERR_OVERFLOW]              = "Overflow";
+    g_error_messages[GFA_ERR_NOT_INTEGER]           = "Not Integer -2147483648 .. 2147483647";
+    g_error_messages[GFA_ERR_NOT_BYTE]              = "Not Byte 0 .. 255";
+    g_error_messages[GFA_ERR_NOT_WORD]              = "Not Word -32768 .. 32767";
+    g_error_messages[GFA_ERR_SQRT_DOMAIN]           = "Square root only for positive numbers";
+    g_error_messages[GFA_ERR_LOG_DOMAIN]            = "Logarithm only for numbers greater than zero";
+
+    g_error_messages[GFA_ERR_OUT_OF_MEMORY]         = "Out of memory";
+    g_error_messages[GFA_ERR_NOT_IMPLEMENTED]       = "Function or command not yet implemented";
+    g_error_messages[GFA_ERR_STRING_TOO_LONG]       = "String too long max. 32767 characters";
+    g_error_messages[GFA_ERR_NOT_GFA_PROGRAM]       = "Not GFA-BASIC 3.5 program";
+    g_error_messages[GFA_ERR_PROGRAM_TOO_LONG]      = "Program too long memory full NEW";
+    g_error_messages[GFA_ERR_PROGRAM_FILE_SHORT]    = "Not GFA-BASIC program file too short NEW";
+
+    g_error_messages[GFA_ERR_ARRAY_DIM_TWICE]       = "Array dimensioned twice";
+    g_error_messages[GFA_ERR_ARRAY_NOT_DIMENSIONED] = "Array not dimensioned";
+    g_error_messages[GFA_ERR_ARRAY_INDEX_TOO_LARGE] = "Array index too large";
+    g_error_messages[GFA_ERR_DIM_INDEX_TOO_LARGE]   = "Dim index too large";
+    g_error_messages[GFA_ERR_WRONG_NUM_INDICES]     = "Wrong number of indices";
+
+    g_error_messages[GFA_ERR_PROCEDURE_NOT_FOUND]   = "Procedure not found";
+    g_error_messages[GFA_ERR_LABEL_NOT_FOUND]       = "Label not found";
+
+    g_error_messages[GFA_ERR_OPEN_MODE_INVALID]     = "On Open only \"I\"nput \"O\"utput \"R\"andom \"A\"ppend \"U\"pdate allowed";
+    g_error_messages[GFA_ERR_FILE_ALREADY_OPEN]     = "File already open";
+    g_error_messages[GFA_ERR_FILE_HASH_WRONG]       = "File # wrong";
+    g_error_messages[GFA_ERR_FILE_NOT_OPEN]         = "File not open";
+    g_error_messages[GFA_ERR_INPUT_NOT_NUMERIC]     = "Input wrong not numeric";
+    g_error_messages[GFA_ERR_END_OF_FILE]           = "End of file reached";
+
+    g_error_messages[GFA_ERR_TOO_MANY_POINTS]       = "Too many points for Polyline/Polyfill/Polymark max. 128";
+    g_error_messages[GFA_ERR_ARRAY_ONE_DIMENSION]   = "Array must have one dimension";
+    g_error_messages[GFA_ERR_POINTS_TOO_LARGE]      = "Number of points too large for array";
+
+    g_error_messages[GFA_ERR_MERGE_NOT_ASCII]       = "Merge - Not an ASCII file";
+    g_error_messages[GFA_ERR_MERGE_LINE_TOO_LONG]   = "Merge - Line too long aborted";
+    g_error_messages[GFA_ERR_SYNTAX]                = "==> Syntax error program aborted";
+    g_error_messages[GFA_ERR_OUT_OF_DATA]           = "Out of data";
+    g_error_messages[GFA_ERR_DATA_NOT_NUMERIC]      = "Data not numeric";
+
+    g_error_messages[GFA_ERR_DISK_FULL]             = "Disk full";
+    g_error_messages[GFA_ERR_DIRECT_MODE_FORBIDDEN] = "Command not allowed in direct mode";
+    g_error_messages[GFA_ERR_GOSUB_NOT_POSSIBLE]    = "Program error Gosub not possible";
+    g_error_messages[GFA_ERR_CLEAR_NOT_ALLOWED]     = "Clear not allowed in For-Next loops or Procedures";
+    g_error_messages[GFA_ERR_CONT_NOT_POSSIBLE]     = "Cont not possible";
+    g_error_messages[GFA_ERR_PARAM_MISSING]         = "Parameter missing";
+    g_error_messages[GFA_ERR_EXPR_TOO_COMPLEX]      = "Expression too complex";
+    g_error_messages[GFA_ERR_UNDEFINED_FUNCTION]    = "Undefined function";
+    g_error_messages[GFA_ERR_TOO_MANY_PARAMETERS]   = "Too many parameters";
+    g_error_messages[GFA_ERR_PARAM_NOT_NUMBER]      = "Parameter wrong must be a number";
+    g_error_messages[GFA_ERR_PARAM_NOT_STRING]      = "Parameter wrong must be a string";
+
+    g_error_messages[GFA_ERR_RECORD_LENGTH_WRONG]   = "Open \"R\" Record length wrong";
+    g_error_messages[GFA_ERR_TOO_MANY_RFILES]       = "Too many \"R\"-files (max 31)";
+    g_error_messages[GFA_ERR_NOT_AN_RFILE]          = "Not an \"R\"-File";
+    g_error_messages[GFA_ERR_FIELD_GT_RECORD]       = "Fields larger than record length";
+    g_error_messages[GFA_ERR_GET_FIELD_LEN_CHANGED] = "GET/PUT Field string length changed";
+    g_error_messages[GFA_ERR_GET_RECORD_NUMBER]     = "GET/PUT Record number wrong";
+
+    g_error_messages[GFA_ERR_SPRITE_LEN_WRONG]      = "Sprite String length wrong";
+    g_error_messages[GFA_ERR_RESERVE_ERROR]         = "Error while RESERVE";
+    g_error_messages[GFA_ERR_MENU_ERROR]            = "MENU error";
+    g_error_messages[GFA_ERR_POINTER_ERROR]         = "Pointer (*x) error";
+
+    g_error_messages[GFA_ERR_ARRAY_TOO_SMALL]       = "Array too small (<256)";
+    g_error_messages[GFA_ERR_NO_VAR_ARRAY]          = "No VAR-Array";
+    g_error_messages[GFA_ERR_ASIN_ACOS_DOMAIN]      = "ASIN/ACOS error";
+    g_error_messages[GFA_ERR_VAR_TYPE_MISMATCH]     = "VAR-Type mismatch";
+    g_error_messages[GFA_ERR_ENDFUNC_WITHOUT_RET]   = "ENDFUNC without RETURN";
+    g_error_messages[GFA_ERR_INDEX_TOO_LARGE]       = "Index too large";
+    g_error_messages[GFA_ERR_DATA_POINTER_INVALID]  = "Invalid DATA pointer";
+
+    g_error_messages[GFA_ERR_MAT_ONE_TWO_DIM_ONLY]  = "Matrix operations for one and two dimensional arrays only";
+    g_error_messages[GFA_ERR_MAT_DIFFERENT_ORDER]   = "Matrices are of different order";
+    g_error_messages[GFA_ERR_VEC_PRODUCT_UNDEF]     = "Vector product not defined";
+    g_error_messages[GFA_ERR_MAT_PRODUCT_UNDEF]     = "Matrix product not defined";
+    g_error_messages[GFA_ERR_SCALAR_PRODUCT_UNDEF]  = "Scalar product not defined";
+    g_error_messages[GFA_ERR_TRANSPOSITION_2D_ONLY] = "Transposition for two dimensional arrays only";
+    g_error_messages[GFA_ERR_NON_SQUARE_MATRIX]     = "Non square matrix";
+    g_error_messages[GFA_ERR_TRANSPOSITION_UNDEF]   = "Transposition not defined";
+    g_error_messages[GFA_ERR_FACT_COMBIN_VARIAT]    = "FACT/COMBIN/VARIAT not defined";
+
+    g_error_messages[GFA_ERR_LOCAL_ERROR]           = "LOCAL error";
+    g_error_messages[GFA_ERR_FOR_ERROR]             = "FOR error";
+    g_error_messages[GFA_ERR_RESUME_NOT_POSSIBLE]   = "Resume (next) not possible Fatal, For or Local";
+    g_error_messages[GFA_ERR_STACK]                 = "Stack error";
+
+    /* Extensions de l'emulateur (creneau reserve 94-97 de la section 11.2) */
+    g_error_messages[GFA_ERR_EMU_FILE_NOT_FOUND]    = "File not found (emulator)";
+    g_error_messages[GFA_ERR_EMU_INTERNAL]          = "Internal emulator error";
+    g_error_messages[GFA_ERR_EMU_SINGULAR_MATRIX]   = "Singular matrix (emulator)";
+    g_error_messages[GFA_ERR_EMU_SIZE_LIMIT]        = "Size limit exceeded (emulator)";
+
+    g_error_messages[GFA_ERR_STE_ONLY]              = "Command only available on STE";
+    g_error_messages[GFA_ERR_VERSION_BANNER]        = "GFA BASIC Version";
 }
 
 /* ------------------------------------------------------------------ */

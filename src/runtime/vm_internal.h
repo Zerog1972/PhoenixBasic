@@ -22,7 +22,12 @@
 /* Declenche une erreur runtime (definie dans runtime.c).
    Retourne 1 si l'execution a saute dans un gestionnaire ON ERROR,
    0 sinon (erreur fatale). */
-int runtime_error(gfa_runtime *rt, int code, const char *msg);
+/*
+ * Leve une erreur d'execution. code : voir gfa_error_code (events.h, cahier
+ * 11.2) ; detail : complement de diagnostic ou NULL. Ne jamais passer le libelle
+ * officiel : il est lu dans gfa_error_get_string(code).
+ */
+int runtime_error(gfa_runtime *rt, int code, const char *detail);
 
 /* Execute OP_CALL_BUILTIN (vm_builtin.c) */
 int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand);
