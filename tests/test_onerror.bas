@@ -1,11 +1,13 @@
-REM test_onerror.bas - ON ERROR GOTO, ERROR, FATAL, RESUME NEXT, ERR
+REM test_onerror.bas - ON ERROR GOTO, ERROR, RESUME NEXT, ERR
 REM Verifie le pipeline complet de gestion d'erreur:
 REM   - ERROR n        -> handler, ERR = n
 REM   - division par 0 -> handler, ERR = 11
 REM   - RESUME NEXT    -> reprend l'instruction suivante
 REM   - ERR = 0        -> apres RESUME
-REM   - FATAL n        -> bloque le handler, arret du programme
-PRINT "--- ON ERROR / RESUME / FATAL ---"
+REM Le cas FATAL est deplace dans fatal_stop.bas : il termine le programme en
+REM erreur (code retour non nul) et serait compte comme un echec par la boucle
+REM test-bas. C'est tests/test_fatal.c qui le verifie.
+PRINT "--- ON ERROR / RESUME ---"
 x = 0
 
 REM 1. ERROR explicite
@@ -36,11 +38,4 @@ REM 4. ERR remise a zero apres RESUME
 IF ERR = 0 THEN x = x + 1 ELSE PRINT "KO ERRCLR"
 
 IF x = 4 THEN PRINT "TOUT OK ON ERROR" ELSE PRINT "ECHEC ON ERROR"
-
-REM 5. FATAL : le handler ne doit PAS etre appele (arret)
-ON ERROR GOTO err7
-FATAL 99
-PRINT "AUCUN7"
-err7:
-PRINT "KO FATAL"
 END

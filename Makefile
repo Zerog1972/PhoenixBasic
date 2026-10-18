@@ -32,6 +32,19 @@ else
   RM     = del /Q
 endif
 
+# --- Suffixe executable -----------------------------------------------
+# MinGW (comme MSVC) produit <nom>.exe meme quand le -o ne le porte pas.
+# Sans suffixe, une cible qui depend de l'application n'est jamais satisfaite :
+# « No rule to make target 'build/gfabasic' » sous Windows, donc test-bas et
+# test-all impossibles. On interroge la chaine d'outils quand un shell POSIX est
+# disponible : sous MSYS2/Git-Bash, OS=Windows_NT ne renseigne pas le compilateur.
+ifneq ($(findstring sh,$(SHELL)),)
+  EXE := $(shell $(CC) -dumpmachine 2>/dev/null | grep -i mingw >/dev/null && echo .exe)
+else
+# cmd.exe : plate-forme Windows, chaine d'outils Windows
+  EXE = .exe
+endif
+
 # Tous les .c et leurs objets
 SRCS = src/utils/os_layer.c src/builtins/strings.c src/builtins/gfamath.c \
        src/builtins/bit_ops.c src/builtins/matrix.c \
@@ -50,9 +63,17 @@ HDRS = $(wildcard src/*.h) $(wildcard src/*/*.h)
 OBJS = $(patsubst src/%.c,$(BUILDDIR)/%.o,$(SRCS))
 
 # Application principale
-APP = $(BUILDDIR)/gfabasic
+APP = $(BUILDDIR)/gfabasic$(EXE)
 
-.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-bas test-all clean distclean
+# cmd.exe n'accepte pas les barres obliques dans le nom d'un programme lance :
+# variante a barres inverse utilisee par les recettes tournees sous cmd.
+ifneq ($(findstring sh,$(SHELL)),)
+  APPCMD = $(APP)
+else
+  APPCMD = $(subst /,\,$(APP))
+endif
+
+.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas test-all clean distclean
 
 all: app
 	@echo "=========================================="
@@ -60,10 +81,15 @@ all: app
 	@echo " Usage: $(APP) [fichier.bas]"
 	@echo "=========================================="
 
-app: $(OBJS) src/main.c
+# Regle explicite sur le fichier du binaire : sans elle, les cibles de test qui
+# dependent de $(APP) echouent (« No rule to make target ... ») car une cible
+# nommee « app » ne declare aucun fichier produit.
+$(APP): $(OBJS) src/main.c
 	-@$(MKDIR) $(BUILDDIR)
 	$(CC) $(CFLAGS) $(INCLUDES) -o $(APP) src/main.c $(OBJS) -lm
 	@echo "Application built: $(APP)"
+
+app: $(APP)
 
 runtime: $(OBJS)
 	@echo "All modules compiled ($(words $(OBJS)) objects)."
@@ -82,38 +108,58 @@ $(BUILDDIR)/dirs:
 
 # Tests
 test-os: $(BUILDDIR)/utils/os_layer.o $(TESTDIR)/test_os.c
-	$(CC) $(CFLAGS) -Isrc/utils -o $(BUILDDIR)/test_os $(TESTDIR)/test_os.c $(BUILDDIR)/utils/os_layer.o -lm
-	@$(BUILDDIR)/test_os
+	$(CC) $(CFLAGS) -Isrc/utils -o $(BUILDDIR)/test_os$(EXE) $(TESTDIR)/test_os.c $(BUILDDIR)/utils/os_layer.o -lm
+	@$(BUILDDIR)/test_os$(EXE)
 
 test-rt: $(OBJS) $(TESTDIR)/test_rt.c
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_rt $(TESTDIR)/test_rt.c $(OBJS) -lm
-	@$(BUILDDIR)/test_rt
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_rt$(EXE) $(TESTDIR)/test_rt.c $(OBJS) -lm
+	@$(BUILDDIR)/test_rt$(EXE)
 
 test-lexer: $(OBJS) $(TESTDIR)/test_lex.c
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_lex $(TESTDIR)/test_lex.c $(OBJS) -lm
-	@$(BUILDDIR)/test_lex
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_lex$(EXE) $(TESTDIR)/test_lex.c $(OBJS) -lm
+	@$(BUILDDIR)/test_lex$(EXE)
 
 test-parser: $(OBJS) $(TESTDIR)/test_par.c
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_par $(TESTDIR)/test_par.c $(OBJS) -lm
-	@$(BUILDDIR)/test_par
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_par$(EXE) $(TESTDIR)/test_par.c $(OBJS) -lm
+	@$(BUILDDIR)/test_par$(EXE)
 
 test-tos-gfx: $(OBJS) $(TESTDIR)/test_gfx.c
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_gfx $(TESTDIR)/test_gfx.c $(OBJS) -lm
-	@$(BUILDDIR)/test_gfx
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_gfx$(EXE) $(TESTDIR)/test_gfx.c $(OBJS) -lm
+	@$(BUILDDIR)/test_gfx$(EXE)
 
 # Mise en forme PRINT : points-virgules, virgules et zones de 16 colonnes
 test-print: $(OBJS) $(TESTDIR)/test_print.c
-	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_print $(TESTDIR)/test_print.c $(OBJS) -lm
-	@$(BUILDDIR)/test_print
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_print$(EXE) $(TESTDIR)/test_print.c $(OBJS) -lm
+	@$(BUILDDIR)/test_print$(EXE)
 
-test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-print test-bas
+# Semantique FATAL : arret du programme SANS appel du gestionnaire ON ERROR.
+# Le processus doit rendre un code retour non nul : verifie de bout en bout par
+# tests/test_fatal.c sur la fixture tests/fatal_stop.bas (hors motif test_*.bas).
+test-fatal: $(APP) $(TESTDIR)/test_fatal.c $(TESTDIR)/fatal_stop.bas
+	$(CC) $(CFLAGS) -o $(BUILDDIR)/test_fatal$(EXE) $(TESTDIR)/test_fatal.c
+	@$(BUILDDIR)/test_fatal$(EXE) $(APPCMD) $(TESTDIR)/fatal_stop.bas $(TESTDIR)/test_if.bas
+
+test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas
 	@echo "=== All tests done ==="
 
-# Boucle de test portable : syntaxe differente entre sh et cmd.exe
+# Boucle de test portable : syntaxe differente entre sh et cmd.exe.
+#
+# Deux oracles, pour que la suite ne soit pas muette :
+#   1. code retour : un programme test_*.bas doit rendre 0 ;
+#   2. marquer d'echec dans la sortie : les branches d'erreur des .bas ecrivent
+#      « KO … », « … : FAIL » ou « ECHEC/ECHECS ». Aucun programme vert n'emmet
+#      ces sous-chaines (verifie sur toute la suite), donc leur presence signale
+#      une branche d'erreur declenchee alors que le programme s'arretait a 0.
+#
+# Sous cmd, cumuler un compteur exigerait la delayed expansion (!var!) : arret au
+# premier echec, et oracle 2 non assure (pas de equivalent simple de grep dans
+# une boucle for mono-ligne). La CI doit donc tourner sous sh.
+TESTBAS_OUT = $(BUILDDIR)/test_bas.out
 ifneq ($(findstring sh,$(SHELL)),)
-  TESTBAS_LOOP = for f in $(TESTDIR)/test_*.bas; do echo "--- $$(basename $$f) ---"; $(APP) "$$f"; done
+  TESTBAS_LOOP = fails=0; for f in $(TESTDIR)/test_*.bas; do echo "--- $$f ---"; $(APP) "$$f" > $(TESTBAS_OUT) 2>&1; st=$$?; cat $(TESTBAS_OUT); if [ $$st -ne 0 ]; then echo "ECHEC (code retour != 0) : $$f"; fails=$$((fails+1)); elif grep -Eq 'KO|ECHEC|FAIL' $(TESTBAS_OUT); then echo "ECHEC (marqueur d'erreur dans la sortie) : $$f"; fails=$$((fails+1)); fi; done; if [ $$fails -ne 0 ]; then echo "*** $$fails programme(s) .bas en echec ***"; exit 1; fi
 else
-  TESTBAS_LOOP = for %f in ($(TESTDIR)/test_*.bas) do @echo --- %~nxf --- & $(APP) "%f"
+  TESTBAS_GLOB = $(subst /,\,$(TESTDIR))\test_*.bas
+  TESTBAS_LOOP = for %f in ($(TESTBAS_GLOB)) do @(echo --- %~nxf --- & $(APPCMD) "%f" || exit 1)
 endif
 
 test-bas: $(APP)
