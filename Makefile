@@ -52,7 +52,7 @@ OBJS = $(patsubst src/%.c,$(BUILDDIR)/%.o,$(SRCS))
 # Application principale
 APP = $(BUILDDIR)/gfabasic
 
-.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-bas test-all clean distclean
+.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-bas test-all clean distclean
 
 all: app
 	@echo "=========================================="
@@ -101,7 +101,12 @@ test-tos-gfx: $(OBJS) $(TESTDIR)/test_gfx.c
 	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_gfx $(TESTDIR)/test_gfx.c $(OBJS) -lm
 	@$(BUILDDIR)/test_gfx
 
-test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-bas
+# Mise en forme PRINT : points-virgules, virgules et zones de 16 colonnes
+test-print: $(OBJS) $(TESTDIR)/test_print.c
+	$(CC) $(CFLAGS) $(INCLUDES) -o $(BUILDDIR)/test_print $(TESTDIR)/test_print.c $(OBJS) -lm
+	@$(BUILDDIR)/test_print
+
+test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-print test-bas
 	@echo "=== All tests done ==="
 
 # Boucle de test portable : syntaxe differente entre sh et cmd.exe

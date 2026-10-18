@@ -404,6 +404,35 @@ static char *format_using(const char *fmt, double value)
     return result;
 }
 
+/* ------------------------------------------------------------------ */
+/* Zones d'impression                                                 */
+/* ------------------------------------------------------------------ */
+
+/* Une virgule PRINT amene le curseur en colonne 1, 17, 33, ... (GFA Basic
+ * 3.5 : zones de 16 colonnes). Au-dela de la largeur de ligne, on repart
+ * en colonne 1 de la ligne suivante. */
+#define PRINT_ZONE_WIDTH      16
+#define PRINT_CONSOLE_COLUMNS 80
+
+/*
+ * vm_advance_column - Avance la colonne logique d'ecran selon le texte emis.
+ * Modele VT-52 : CR et LF ramènent en colonne 1, backspace recule d'une colonne.
+ * rt->cursor_x n'est maintenu que pour les emissions console (jamais PRINT #).
+ */
+static void vm_advance_column(gfa_runtime *rt, const char *s)
+{
+    if (rt == NULL || s == NULL) return;
+    for (; *s != '\0'; s++) {
+        if (*s == '\n' || *s == '\r') {
+            rt->cursor_x = 1;
+        } else if (*s == '\b') {
+            if (rt->cursor_x > 1) rt->cursor_x--;
+        } else {
+            rt->cursor_x++;
+        }
+    }
+}
+
 /*
  * vm_exec_statement - Execute un opcode "instruction" GFA.
  * Chaque opcode est dispatche par execute_instruction() (runtime.c)
@@ -422,12 +451,16 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 v1 = gfa_value_pop(rt);
                 if (v1 != NULL) {
                     if (v1->type == GFA_VAL_STRING) {
-                        os_con_output_string(v1->data.s ? v1->data.s : "");
+                        const char *out;
+                        out = (v1->data.s != NULL) ? v1->data.s : "";
+                        os_con_output_string(out);
+                        vm_advance_column(rt, out);
                     } else {
                         char *s;
                         s = gfa_str_float(gfa_value_to_float(v1));
                         if (s != NULL) {
                             os_con_output_string(s);
+                            vm_advance_column(rt, s);
                             os_mem_free(s);
                         }
                     }
@@ -464,6 +497,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     }
                 }
                 os_con_output_char('\n');
+                rt->cursor_x = 1;
                 if (v_x != NULL && v_x->owns_string && v_x->data.s != NULL) {
                     os_mem_free(v_x->data.s);
                 }
@@ -493,10 +527,12 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     formatted = format_using(fmt_str, gfa_value_to_float(v_val));
                     if (formatted != NULL) {
                         os_con_output_string(formatted);
+                        vm_advance_column(rt, formatted);
                         os_mem_free(formatted);
                     }
                 }
                 os_con_output_char('\n');
+                rt->cursor_x = 1;
                 if (v_val != NULL && v_val->owns_string && v_val->data.s != NULL) {
                     os_mem_free(v_val->data.s);
                 }
@@ -510,6 +546,25 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
 
         case OP_PRINT_NL:
             os_con_output_char('\n');
+            rt->cursor_x = 1;
+            break;
+
+        case OP_PRINT_ZONE:
+            /* Virgule PRINT : rejoindre la zone d'impression suivante. */
+            {
+                int target;
+                target = ((rt->cursor_x / PRINT_ZONE_WIDTH) + 1)
+                         * PRINT_ZONE_WIDTH + 1;
+                if (target > PRINT_CONSOLE_COLUMNS) {
+                    os_con_output_char('\n');
+                    rt->cursor_x = 1;
+                } else {
+                    while (rt->cursor_x < target) {
+                        os_con_output_char(' ');
+                        rt->cursor_x++;
+                    }
+                }
+            }
             break;
 
         case OP_BLOAD:

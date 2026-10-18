@@ -2513,13 +2513,19 @@ static ast_node *parse_print(gfa_parser *parser)
     while (gfa_lexer_current_token(parser->lexer) != TOK_EOL &&
            gfa_lexer_current_token(parser->lexer) != TOK_EOF) {
         gfa_token_type sep;
+        ast_node *sep_node;
 
         ast_add_child(node, parse_expression(parser));
 
         sep = gfa_lexer_current_token(parser->lexer);
         if (sep == TOK_SEMICOLON || sep == TOK_COMMA) {
-            ast_add_child(node, ast_create_int(AST_PRINT_SEP,
-                (sep == TOK_SEMICOLON) ? 0 : 1));
+            /* Type dedie + valeur stockee en int_val : un separateur ne doit pas
+             * etre pris pour un litteral numerique, et le drapeau ',' / ';' est
+             * lu en int_val par le codegen (union value : pas de melange de type). */
+            sep_node = ast_create(AST_PRINT_SEP);
+            if (sep_node == NULL) return node;   /* OOM : liste telle quelle */
+            sep_node->value.int_val = (sep == TOK_SEMICOLON) ? 0 : 1;
+            ast_add_child(node, sep_node);
             gfa_lexer_next(parser->lexer);
             continue;
         }

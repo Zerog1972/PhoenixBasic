@@ -1486,16 +1486,19 @@ static void cg_print(codegen_ctx *ctx, ast_node *node)
         }
     } else {
         while (arg) {
-            if (!cg_is_print_separator(arg)) {
-                int has_semicolon;
+            if (cg_is_print_separator(arg)) {
+                /* Virgule : avance vers la zone d'impression suivante.
+                 * Point-virgule : rien a emettre, il supprime seulement le
+                 * retour a la ligne (traite par le frere precedent). */
+                if (arg->value.int_val != 0) cg_emit(ctx, OP_PRINT_ZONE);
+            } else {
                 ast_node *next;
                 cg_expression(ctx, arg);
                 cg_emit(ctx, OP_PRINT);
                 next = arg->right;
-                /* Check if next sibling is a ; separator (suppress newline) */
-                has_semicolon = (next != NULL && cg_is_print_separator(next)
-                                 && next->value.float_val == 0.0);
-                if (!has_semicolon) {
+                /* Un separateur qui suit supprime le retour a la ligne : ';' colle
+                 * l'element suivant, ',' l'avance en zone d'impression. */
+                if (next == NULL || !cg_is_print_separator(next)) {
                     cg_emit(ctx, OP_PRINT_NL);
                 }
             }

@@ -250,6 +250,7 @@ typedef enum {
     OP_SAVE_LOCAL   = 126,  /* Pop arg, save old val, assign to var*/
     OP_BIND_REF     = 127,  /* Pop arg, assign to var (no save, VAR) */
     OP_PRINT_NL     = 128,  /* Output newline                        */
+    OP_PRINT_ZONE   = 129,  /* Virgule PRINT : zone de 16 colonnes     */
     OP_BLOAD        = 150,  /* BLOAD filename, addr                   */
     OP_BSAVE        = 151,  /* BSAVE filename, start, end             */
     OP_BGET         = 152,  /* BGET #channel, addr, count             */
