@@ -1,0 +1,97 @@
+# CI - GFA Basic 3.5 Emulator (C89 strict, zero dependance externe)
+# ===================================================================
+# Deux hotes, deux roles :
+#
+#   windows-mingw : l'hote de developpement de reference. Il construit
+#     l'emulateur et execute la suite complete (tests C + programmes .bas),
+#     puis la rejoue en -Werror. C'est lui qui aurait attrape l'oubli du
+#     suffixe .exe sous MinGW, reste invisible parce qu'aucun build Windows
+#     n'etait jamais execute.
+#
+#   linux-c89 : controle de portabilite du noyau (lexer, parser, codegen,
+#     runtime, builtins, graphics, io, events, sound, tos, memory) avec un gcc
+#     plus recent que celui des developpeurs.
+#
+#     Limite assumee : src/utils/os_layer.c est exclu. Sa branche non-_WIN32
+#     n'est pas une branche POSIX mais la branche Atari ST / Pure C (GEMDOS :
+#     Fsfirst, Ddelete, Supexec, type DTA), qui ne compile sur aucun hote
+#     moderne. Ajouter un troisieme domaine #elif defined(__unix__) base sur
+#     opendir/unlink/statvfs/gettimeofday est le travail qui debloquerait une
+#     vraie suite complete sous Linux (et valgrind/ASan, et la couverture).
+#
+# Non couvert volontairement : la cible Atari (Makefile.atari + Pure C 1.1),
+# compilateur proprietaire indisponible sur les herbergeurs.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-mingw:
+    name: Windows / MinGW-w64 (suite complete)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outillage MSYS2 (gcc MinGW-w64 + make)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            make
+
+      - name: Suite de tests (CFLAGS du Makefile)
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          gcc -dumpmachine
+          make clean
+          make test-all
+
+      - name: Suite de tests en -Werror (aucun avertissement tolere)
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          make clean
+          make CFLAGS="-ansi -pedantic-errors -Wall -Wextra -Werror -O2" test-all
+
+  linux-c89:
+    name: Linux / C89 pedantique (noyau portable)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: include des modules
+        id: inc
+        run: echo 'value=-Isrc/utils -Isrc/builtins -Isrc/io -Isrc/events -Isrc/sound -Isrc/tos -Isrc/runtime -Isrc/memory -Isrc/lexer -Isrc/parser -Isrc/codegen -Isrc/graphics' >> "$GITHUB_OUTPUT"
+
+      - name: C89 strict, sans avertissement, sur tout le noyau portable
+        run: |
+          gcc --version | head -1
+          fail=0
+          for f in $(find src tests -name '*.c' ! -name 'os_layer.c'); do
+              if ! gcc -std=c89 -pedantic-errors -Wall -Wextra -Werror \
+                       ${{ steps.inc.outputs.value }} -fsyntax-only "$f"; then
+                  echo "::error file=$f::C89 strict non respecte"
+                  fail=$((fail + 1))
+              fi
+          done
+          if [ "$fail" -ne 0 ]; then
+              echo "*** $fail fichier(s) hors C89 stricte ***"
+              exit 1
+          fi
+          echo "=== Noyau portable conforme C89 (pedantique, -Werror) ==="
