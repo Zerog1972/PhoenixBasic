@@ -344,14 +344,50 @@ static double mat_norm_val(gfa_variable *a)
 /* Affichage / lecture                                                 */
 /* ------------------------------------------------------------------ */
 
+/*
+ * mat_copy_bounded - Copie src dans dst[cap] en tronquant, avec terminaison.
+ * Le noyau C89 n'offre pas snprintf ; ce garde evite qu'un appelant futur
+ * passant un tampon plus petit que le pire cas du format ne deborde.
+ */
+static void mat_copy_bounded(char *dst, size_t cap, const char *src)
+{
+    size_t i;
+
+    if (cap == 0) return;
+    for (i = 0; i + 1 < cap && src[i] != '\0'; i++) dst[i] = src[i];
+    dst[i] = '\0';
+}
+
+/*
+ * mat_fmt_number - Formate v dans buf[cap] : %ld si v est un entier
+ * representable sur un long, sinon %g.
+ *
+ * sprintf est employe a la place de snprintf (absent de la libc C89, et cache
+ * par glibc en mode -std=c89) avec des bornes demontrees : 21 octets au pire
+ * pour "%ld" (signe + 19 chiffres d'un long 64 bits), 16 au pire pour "%g"
+ * ( signe, 6 chiffres significatifs, point, exposant "e+308"). Le tampon
+ * intermediaire de 32 octets couvre les deux cas.
+ *
+ * Le garde fabs(v) < 1e15 est applique ici aux deux points d'appel : sans lui,
+ * convertir en long un double entier trop grand est un comportement indefini.
+ */
+static void mat_fmt_number(char *buf, size_t cap, double v)
+{
+    char tmp[32];
+
+    if (v == (double)(long)v && fabs(v) < 1e15) {
+        sprintf(tmp, "%ld", (long)v);
+    } else {
+        sprintf(tmp, "%g", v);
+    }
+    mat_copy_bounded(buf, cap, tmp);
+}
+
 static void mat_fprint(double v)
 {
     char buf[32];
-    if (v == (double)(long)v && fabs(v) < 1e15) {
-        snprintf(buf, sizeof(buf), "%ld", (long)v);
-    } else {
-        snprintf(buf, sizeof(buf), "%g", v);
-    }
+
+    mat_fmt_number(buf, sizeof(buf), v);
     os_con_output_string(buf);
 }
 
@@ -391,10 +427,7 @@ int gfa_matrix_scalar(gfa_runtime *rt, int sub_op, const char *src)
     } else {
         return 17;
     }
-    if (v == (double)(long)v)
-        snprintf(buf, sizeof(buf), "%ld", (long)v);
-    else
-        snprintf(buf, sizeof(buf), "%g", v);
+    mat_fmt_number(buf, sizeof(buf), v);
     os_con_output_string(buf);
     os_con_output_string("\n");
     return 0;
@@ -472,7 +505,9 @@ int gfa_matrix_input(gfa_runtime *rt, gfa_variable *m)
     for (r = 0; r < mat_rows(m); r++) {
         for (c = 0; c < mat_cols(m); c++) {
             char prompt[64];
-            snprintf(prompt, sizeof(prompt), "  (%d,%d) ", r + 1, c + 1);
+            /* Borne demontree : "  (" + 11 chiffres + "," + 11 chiffres + ") "
+               + NUL = 28 octets au pire, pour un tampon de 64. */
+            sprintf(prompt, "  (%d,%d) ", r + 1, c + 1);
             if (!mat_read_line_double(prompt, &d)) return 17;
             mat_set(m, r, c, d);
         }
