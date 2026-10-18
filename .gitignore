@@ -1,6 +1,65 @@
+# ============================================================
+# .gitignore — PhoenixBasic (GFA Basic 3.5, C89)
+# Les regles ne s'appliquent qu'aux fichiers NON SUIVIS :
+# un fichier deja versionne reste suivi (voir git rm --cached).
+# ============================================================
+
+# --- Compilation / liaison ----------------------------------
 build/
+bin/
+obj/
 *.o
+*.obj
+*.a
+*.lib
+*.map
+gfabasic
+gfabasic.exe
+GFABASIC.PRG
+RUNNER.PRG
+
+# --- Cible Atari ST (artefacts locaux) ----------------------
+# Les images disquette produites par make_floppy.py
+*.st
+*.ST
+*.dim
+*.msa
+# Outillage Hatari : dezippe localement, jamais versionne.
+# run_atari.bat / build_atari.bat indiquent ou le recuperer.
+tools/hatari/
+# ROM TOS : binaire proprietaire, ne doit PAS etre dans le depot
+*.img
+# Etat sauvegarde / config Hatari
+*.nvram
+hatari.ini
+hatari.cfg
+
+# --- Fichiers de test temporaires ---------------------------
 *.tmp
+__test_*
+test_io.tmp
+floppy*.img
+
+# --- Documentation de reference locale (dumps HypView/Pure C)
+/docs_*.html
+/docs_hypview.js
+
+# --- Python -------------------------------------------------
 __pycache__/
-*.pyc
+*.py[cod]
+.venv/
+venv/
+
+# --- Editeurs / systeme -------------------------------------
+.vs/
+.idea/
+*.swp
+*.swo
+*~
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# --- Derives / captures d'ecran de developpement ------------
 PhoenixBasic/
+*.log
