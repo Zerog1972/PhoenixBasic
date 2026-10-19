@@ -53,11 +53,19 @@ main.c ──┬── lexer/    (token.h, keywords.c/h, lexer.c/h)
 ```bash
 make          # Compile tout
 make app      # Compile l'émulateur
-make test-all # Lance tous les tests (~300 assertions C + 30 programmes BASIC, 100%)
+make test-all # Tous les tests : 325 assertions C + 33 programmes BASIC (100 %)
 make test-os  # Test os_layer uniquement
 make test-rt  # Test runtime uniquement
 make test-lexer  # Test lexer uniquement
 make test-parser # Test parser uniquement
+make test-bas    # Programmes BASIC uniquement
+
+# Sous Windows, `make` n'est pas sur le PATH : utiliser `mingw32-make`
+# (ex. `export PATH=/c/Apps/mingw64/bin:$PATH && mingw32-make test-all`).
+
+# Sonde « documentation vs binaire » : 86 mini-programmes .bas, exit 1 si
+# PLAN.md affirme quelque chose que l'executable ne fait pas (et inversement).
+python tools/probe_features.py
 make clean    # Nettoie build/
 ```
 
@@ -71,9 +79,21 @@ make clean    # Nettoie build/
 
 ## Tests
 
-- **Tests C** dans `tests/test_*.c` — basés sur des `assert()`, sans framework
-- **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT
-- Coverage : `make test-all` = ~300 assertions C + 30 programmes BASIC, visé 100%
+- **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework externe
+- **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
+  oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
+  la sortie (sinon une branche d'erreur muette passerait)
+- État : `make test-all` = 325 assertions C (320 `TEST_ASSERT` + 5
+  `TEST_ASSERT_INT_EQ`) + 33 programmes BASIC, 100 % verts (vérifié 2026-10-19,
+  base `5b1f4f6` + corrections D7/D8/D9)
+- **Sémantique des tableaux (depuis le 2026-10-19)** : `DIM a(n)` couvre les
+  indices `base..n` **inclus** (`OPTION BASE 0` → `0..n`, `OPTION BASE 1` → `1..n`) ;
+  tout indice hors bornes lève l'**erreur GFA 16** en lecture et en écriture ;
+  `DIM?` rend la **borne déclarée** (`DIM a(7)` → `"7"`), pas le nombre de cases.
+  Toute nouvelle sonde ou test BASIC sur les tableaux doit suivre cette convention.
+- ⚠️ **Suite verte ≠ interpréteur correct** : `tools/probe_features.py` révèle les
+  defauts non couverts par les tests (`MAT CLR/ONE/CON/ABS`, `FIELD` multi-champs,
+  `BGET`/`BPUT`…) → table « Defauts connus » de `PLAN.md`
 - Tests BASIC à exécuter avec `./build/gfabasic tests/test_*.bas`
 
 ## Bytecode (VM à pile)

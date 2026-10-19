@@ -18,7 +18,9 @@ make          # compiler l'émulateur
 ## Tests
 
 ```bash
-make test-all   # ~300 assertions C + 30 programmes de test BASIC
+mingw32-make test-all   # 325 assertions C (7 suites) + 31 programmes BASIC
+                      # sous MSYS2 : export PATH=/c/Apps/mingw64/bin:$PATH
+                      # (sous cmd.exe, seul `mingw32-make` existe)
 ./build/gfabasic tests/test_if.bas   # 31 tests IF/THEN/ELSE
 ```
 
@@ -156,16 +158,16 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 |-----------|--------|
 | **Contrôle de flux** | IF/THEN/ELSE/ENDIF, FOR/NEXT/STEP, FOR...DOWNTO, WHILE/WEND, REPEAT/UNTIL, SELECT/CASE/ENDSELECT, GOTO/GOSUB/RETURN/@, DO/LOOP [WHILE\|UNTIL], EXIT IF, ON x GOTO/GOSUB, STOP, END, QUIT |
 | **Procédures/Fonctions** | PROCEDURE, FUNCTION, RETURN expr, ENDFUNC, LOCAL, VAR (by-ref), DEFFN/FN, récursion, appels sans parenthèses (`maProc 3, 7`) |
-| **Tableaux 1D** | DIM, OPTION BASE 0/1 (base des indices), ERASE, ARRAYFILL, DIM?, QSORT, SSORT, INSERT, DELETE, SWAP |
+| **Tableaux 1D/2D** | DIM (`a(n)` couvre les indices `base..n` **inclus**), OPTION BASE 0/1, ERASE, ARRAYFILL, `DIM?` (borne déclarée, en chaîne), SWAP, QSORT, SSORT, INSERT, DELETE — tout indice hors bornes lève l'**erreur 16** en lecture comme en écriture |
 | **Opérateurs** | `+` `-` `*` `/` `^` `=` `<>` `<` `>` `<=` `>=` `==` (approx.), AND OR XOR NOT EQV IMP MOD DIV, & (concat), ~ (NOT bit) |
 | **Mathématiques** | 35 fonctions : SIN/COS/TAN/ATN/ASIN/ACOS/SINQ/COSQ/SINH/COSH/TANH, EXP/LOG/LOG10/SQR, ABS/SGN/INT/FRAC/FIX/ROUND/CEIL/TRUNC, MIN/MAX/EVEN/ODD/PRED/SUCC, FACT/COMBIN/VARIAT, RND, DEG/RAD, CFLOAT/CINT |
 | **Chaînes** | 28 fonctions : LEN, ASC, CHR$, VAL, VAL?, LEFT$/RIGHT$/MID$, INSTR, RINSTR, UPPER$/LCASE$/LOWER$/, UCASE$, TRIM$, STR$, BIN$, HEX$, OCT$, SPACE$, STRING$, MKI$/MKL$/MKS$/MKF$/MKD$, CVI/CVL/CVS/CVF/CVD |
 | **Opérateurs bits** | BTST, BSET, BCLR, BCHG, SHL, SHR, ROL, ROR |
-| **Matrices** | MAT SET/CLR/ONE/CPY/ADD/SUB/MUL/TRANS/INV/DET/RANG/NORM/PRINT/READ/INPUT |
+| **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT PRINT a()`. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
 | **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (format #, ##.##, **, $$, +, -, ^^^^, virgules), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
-| **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, BGET/BPUT, KILL, MKDIR, FILES, EXIST, CHAIN |
-| **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE/BGET/BPUT, FRE/HIMEM |
-| **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), CURVE, PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, POLYLINE, POLYFILL, POLYMARK, APOLY, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE |
+| **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST, CHAIN |
+| **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
+| **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en forme `n, pts&()` (⚠️ formes restreintes : voir Limitations) |
 | **Son** | BEEP, SOUND ch, freq, dur, vol, env |
 | **Événements** | EVERY, AFTER, ON ERROR, ERROR, ERR, RESUME, FATAL, PAUSE, DELAY, WAIT, ON BREAK (parsé) |
 | **Système/TOS** | GEMDOS()/BIOS()/XBIOS()/VDISYS(), SYSTEM/EXEC, SHEL_*, FSFIRST/FSNEXT/FNAME, DIR$, DFREE, KILL, MKDIR, TIMER/DATE$/TIME$/SETTIME, CONIN/CONOUTI, KEY/ON KEY |
@@ -175,7 +177,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 ## Architecture
 
 ```
-main.c ──┬── lexer/     (490 keywords, tokens, EOL)
+main.c ──┬── lexer/     (516 keywords, tokens, EOL)
          ├── parser/    (LL(1), AST, labels 2-pass)
          ├── codegen/   (AST → bytecode)
          └── runtime/   (VM pile, call stack, erreurs)
@@ -194,18 +196,20 @@ main.c ──┬── lexer/     (490 keywords, tokens, EOL)
 
 ## Plan de développement
 
-Voir [`PLAN.md`](PLAN.md) pour l'inventaire complet des fonctionnalités manquantes
-et le plan de travail priorisé.
+**[`PLAN.md`](PLAN.md) est l'unique source de vérité pour l'état d'avancement** :
+inventaire vérifié **à l'exécution**, priorités B/C et défauts connus. Cette section
+ne doit jamais contenir de compteur d'état (c'est exactement ainsi que la
+documentation avait dérivé entre août et octobre 2026).
 
-**Résumé :**
+```bash
+python tools/probe_features.py            # 73 sondes : doc vs binaire, exit 1 si écart
+python tools/probe_features.py --markdown # tableau Markdown pour PLAN.md
+```
 
-| Priorité | Nb items | Effort | Description |
-|----------|----------|--------|-------------|
-| **✅ Implémenté** | ~200 | — | Flux (DOWNTO inclus), procédures, maths, chaînes, bits, matrices MAT, tableaux (ERASE/ARRAYFILL/QSORT/INSERT/DELETE), graphismes ANSI avancés, fichiers (BLOAD/BSAVE, KILL, FILES), TOS partiel, SHEL/CHAIN, FSFIRST, vmem (PEEK/POKE réels) |
-| **✅ Priorité A** | 22/22 | fait (2026-08-15) | Runtime cases : VAL?, INPUT$, PAUSE, MOUSE, TIMER, DATE$/TIME$, `==`, RAND(n), PEEK/POKE via vmem… |
-| **✅ Correctifs boucles/TOS** | 4 | fait (2026-08-15) | DO/LOOP [WHILE\|UNTIL] (était no-op silencieux), EXIT IF (parser+codegen, toutes boucles), OPTION BASE 0/1 (parse + base des tableaux), GEMDOS()/BIOS()/XBIOS() (opcodes câblés au codegen) |
-| **🔜 Priorité B** | ~3/40 | quasi terminé | Restant : BITBLT, VSETCOLOR, BOUNDARY (le reste — graphismes avancés, SETTIME, QSORT, INSERT/DELETE, RESUME label, FATAL — est fait) |
-| **⏳ Priorité C** | ~7/10 | ~3-6 semaines | Restant : GEM AES complet, VDI (CONTRL/INTIN/INTOUT), fichiers random (FIELD/GET#/PUT#), W:/L: préfixes, stubs TOS. Fait d'ores et déjà : MAT, CHAIN, SHEL partiel |
+En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
+`ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **10 défauts dont 3 de sécurité
+mémoire** à corriger avant toute fonctionnalité nouvelle.
 
 ## Limitations
 
@@ -220,4 +224,13 @@ et le plan de travail priorisé.
 | `HTAB`, `VTAB` | Parsés sans effet (no-op) — utiliser LOCATE |
 | `ON BREAK` | Parsé (CONT) mais sans gestion de breakpoint réelle |
 | `MALLOC` | Partiel — le libéré n'est pas complet |
-| Graphiques restants | BITBLT, VSETCOLOR, BOUNDARY non câblés (le token existe, pas le parser) |
+| Graphiques restants | BITBLT, VSETCOLOR, BOUNDARY, ARECT non câblés (le token existe, pas le parser) |
+| `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Corrigé** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`). Reste : la forme « points sur la pile » (`POLYLINE 2, 10,10,20,20`) n'est pas parsée, et 128 points maximum (erreur 27) |
+| **Matrices (`MAT`)** | Seules les formes listées plus haut fonctionnent : `MAT a = CLR` est refusé au parse, `MAT a = ONE` et `MAT a = CON` donnent *Runtime error 15*, `MAT a = ABS(a())` s'exécute mais **rend `0`**, `MAT NEG`/`MAT XCPY` sont refusés. Les formes mathématiques (`ADD`, `MUL`, `TRANS`, `INV`, `DET`, `READ`…) n'ont **aucun test** : ne pas les considérer comme disponibles. Voir PLAN.md **D8'** |
+| Random I/O (`GET#`/`PUT#`) | Voir la ligne `FIELD` ci-dessous |
+| `BGET` / `BPUT` | Forme acceptée : `BGET #n, addr, count` (vmem). La forme GFA `BGET #n, var` est rejetée et l'aller-retour est décalé d'un octet. Voir PLAN.md **D1** |
+| `FIELD` | **Un seul champ** par instruction : `FIELD #1, 4 AS A$` passe, `FIELD #1, 4 AS A$, 4 AS B$` est rejeté ; l'aller-retour `PUT#`/`GET#` ne restaure pas les variables. `LSET`/`RSET` = simple affectation (pas de padding). Voir PLAN.md **D2/D3** |
+| `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 (`SHEL_FIND` : 1) ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel |
+| AES / VDI | `APPL_INIT`, `WIND_OPEN`, `FORM_ALERT`, `MENU_*`, `INTIN`, `PTSIN`, `WORK_OUT` : stubs retournant des valeurs factices. `CONTRL` inutilisable en instruction |
+| `W:` / `L:` | Préfixes parsés **sans effet** : la valeur modifiée dans la procédure n'est pas propagée à l'appelant |
+| `RESUME` nu | Rejoue l'instruction fautive : à n'utiliser qu'avec un handler **échappé par un `GOTO`**, sinon boucle infinie. `RESUME NEXT` fonctionne |
