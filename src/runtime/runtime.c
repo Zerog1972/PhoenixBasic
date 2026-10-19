@@ -445,9 +445,13 @@ static int execute_instruction(gfa_runtime *rt)
                         if (idx != NULL) {
                             int raw = (int)gfa_value_to_long(idx);
                             os_mem_free(idx);
-                            indices[di] = (valid && arr_base != 0)
-                                ? (raw - (int)arr_base) : raw;
-                            if (valid && arr_base != 0 &&
+                            /* La base GFA est retiree puis controle d'etendue
+                               SYSTEMATIQUE : ce test etait conditionne a
+                               arr_base != 0, donc avec OPTION BASE 0 (le defaut)
+                               aucun indice n'etait verifie et la VM lisait /
+                               ecrivait hors du bloc alloue (defaut D8). */
+                            indices[di] = raw - (int)arr_base;
+                            if (valid &&
                                 (indices[di] < 0 ||
                                  indices[di] >=
                                   (int)var->value.arr.dim_sizes[di]))
@@ -459,6 +463,14 @@ static int execute_instruction(gfa_runtime *rt)
                         indices[di] = 0;
                         sp_ok = 0;
                     }
+                }
+                if (valid && !in_range) {
+                    /* Indice hors bornes -> erreur 16 GFA « Array index too
+                       large ». Avant D8, la lecture hors bloc renvoyait les
+                       ordures de la memoire voisine (ex. 4.85e-28). */
+                    if (runtime_error(rt, GFA_ERR_ARRAY_INDEX_TOO_LARGE,
+                                      NULL) != 0) return 0;
+                    return -1;
                 }
                 if (valid && in_range && sp_ok &&
                     ndim == var->value.arr.num_dims) {
@@ -525,9 +537,13 @@ static int execute_instruction(gfa_runtime *rt)
                         if (idx != NULL) {
                             int raw = (int)gfa_value_to_long(idx);
                             os_mem_free(idx);
-                            indices[di] = (valid && arr_base != 0)
-                                ? (raw - (int)arr_base) : raw;
-                            if (valid && arr_base != 0 &&
+                            /* La base GFA est retiree puis controle d'etendue
+                               SYSTEMATIQUE : ce test etait conditionne a
+                               arr_base != 0, donc avec OPTION BASE 0 (le defaut)
+                               aucun indice n'etait verifie et la VM lisait /
+                               ecrivait hors du bloc alloue (defaut D8). */
+                            indices[di] = raw - (int)arr_base;
+                            if (valid &&
                                 (indices[di] < 0 ||
                                  indices[di] >=
                                   (int)var->value.arr.dim_sizes[di]))
@@ -539,6 +555,14 @@ static int execute_instruction(gfa_runtime *rt)
                         indices[di] = 0;
                         sp_ok = 0;
                     }
+                }
+                if (valid && !in_range) {
+                    /* Voir OP_ARRAY_LOAD : STORE n'etait pas plus verifie et
+                       ecrivait hors du bloc (corruption silencieuse du tas). */
+                    if (val != NULL) os_mem_free(val);
+                    if (runtime_error(rt, GFA_ERR_ARRAY_INDEX_TOO_LARGE,
+                                      NULL) != 0) return 0;
+                    return -1;
                 }
                 if (valid && in_range && sp_ok && val != NULL &&
                     ndim == var->value.arr.num_dims) {

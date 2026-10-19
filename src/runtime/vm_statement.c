@@ -1393,7 +1393,13 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     buf[0] = '\0';
                     for (i = 0; i < dv->value.arr.num_dims && i < 7; i++) {
                         char part[16];
-                        sprintf(part, "%d", (int)dv->value.arr.dim_sizes[i]);
+                        /* DIM? renvoie la BORNE HAUTE DECLAREE (`DIM a(7)` ->
+                           "7"), pas le nombre de cases : dim_sizes[] porte les
+                           extents depuis la correction D8, d'ou la conversion
+                           inverse extent - base + 1 (base 0 -> 7, base 1 -> 7). */
+                        sprintf(part, "%d",
+                                (int)(dv->value.arr.dim_sizes[i] +
+                                      dv->value.arr.base - 1));
                         if (i > 0) {
                             if (pos < 50) { buf[pos++] = ','; buf[pos] = '\0'; }
                         }
@@ -1560,58 +1566,96 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             break;
 
         case OP_POLY_GFX:
-            /* Stack: [n][xy0..xy2n-1] ; operand.int_val = 0 ligne,
-               1 polygone plein, 2 bezier, 3 marqueurs.
-               Si operand.ptr_val != NULL : les points sont lus dans
-               le tableau (POLYLINE n, xy&()). */
+            /* Stack: [n] ; LE MODE EST DANS operand2.index2 : 0 = polyligne,
+               1 = polygone plein, 2 = bezier, 3 = marqueurs.
+               Si operand.ptr_val != NULL, les points sont lus dans le tableau
+               (POLYLINE n, xy&()) ; sinon ils sont pris sur la pile
+               [x0][y0][x1][y1]... (seule HLINE emet cette seconde forme).
+
+               Defaut D7 (corrige 2026-10-19) : le mode etait range dans
+               operand.int_val, or ce MEME champ porte le pointeur de variable
+               pour la forme tableau (gfa_instruction.operand est une union).
+               Le pointeur etait donc remplace par 0..3 et la VM dereferancait
+               l'adresse 0x00000002 : violation d'acces systematique, quelque
+               soit le contenu du tableau (et meme avec n = 0).
+
+               Bornes conformes GFA : 128 points maximum (erreur 27), tableau a
+               une seule dimension (erreur 28), 2*n <= total_elements
+               (erreur 29). Auparavant n etait plafonne a 32 puis tronque en
+               silence, ce qui dessinait un polygone faux au lieu de prevenir. */
             {
-                int n, i2;
-                static int pts[128];
+                int n, i2, mode, total, from_arr;
+                double *arr;
+                static int pts[256];   /* 128 points x (x, y) */
                 gfa_variable *av;
-                int from_arr;
-                if (rt->sp >= 1) {
-                    v1 = gfa_value_pop(rt);  /* n */
-                    n = v1 ? (int)gfa_value_to_long(v1) : 0;
-                    if (v1) os_mem_free(v1);
-                    av = (gfa_variable *)inst->operand.ptr_val;
-                    from_arr = (av != NULL && av->type == GFA_VAR_ARRAY &&
-                                 av->value.arr.data != NULL);
-                    if (n > 0 && n <= 32) {
-                        if (from_arr) {
-                            int total;
-                            double *arr;
-                            total = (int)av->value.arr.total_elements;
-                            arr = (double *)av->value.arr.data;
-                            if (2 * n > total) n = total / 2;
-                            for (i2 = 0; i2 < 2 * n; i2++)
-                                pts[i2] = (int)arr[i2];
-                        } else if (rt->sp >= (2 * n)) {
-                            for (i2 = 2 * n - 1; i2 >= 0; i2--) {
-                                gfa_value *pv = gfa_value_pop(rt);
-                                pts[i2] = pv ? (int)gfa_value_to_long(pv)
-                                             : 0;
-                                if (pv) os_mem_free(pv);
-                            }
-                        } else {
-                            n = 0;
-                        }
-                        if (n > 0) {
-                            if (inst->operand.int_val == 1) {
-                                gfx_polygon(n, pts, 1);
-                            } else if (inst->operand.int_val == 2) {
-                                gfx_bezier(n, pts);
-                            } else if (inst->operand.int_val == 3) {
-                                for (i2 = 0; i2 < 2 * n; i2 += 2)
-                                    gfx_plot(pts[i2], pts[i2 + 1]);
-                            } else {
-                                gfx_polyline(n, pts);
-                            }
-                            gfx_update();
-                        }
-                    } else if (!from_arr) {
+                if (rt->sp < 1) break;
+                n = 0;
+                mode = 0;
+                total = 0;
+                from_arr = 0;
+                arr = NULL;
+                av = NULL;
+                v1 = gfa_value_pop(rt);          /* n */
+                if (v1 != NULL) {
+                    n = (int)gfa_value_to_long(v1);
+                    os_mem_free(v1);
+                }
+                if (inst->has_operand2) mode = inst->operand2.index2;
+                av = (gfa_variable *)inst->operand.ptr_val;
+                if (av != NULL) {
+                    if (av->type != GFA_VAR_ARRAY ||
+                        av->value.arr.data == NULL) {
+                        if (runtime_error(rt, GFA_ERR_ARRAY_NOT_DIMENSIONED,
+                                          NULL) != 0) return VM_RET0;
+                        return -1;
+                    }
+                    if (av->value.arr.num_dims != 1) {
+                        if (runtime_error(rt, GFA_ERR_ARRAY_ONE_DIMENSION,
+                                          NULL) != 0) return VM_RET0;
+                        return -1;
+                    }
+                    arr   = (double *)av->value.arr.data;
+                    total = (int)av->value.arr.total_elements;
+                    from_arr = 1;
+                }
+                if (n < 1) {
+                    if (!from_arr) {
                         while (rt->sp > 0) gfa_value_discard(rt, 1);
                     }
+                    break;
                 }
+                if (n > 128) {
+                    if (runtime_error(rt, GFA_ERR_TOO_MANY_POINTS,
+                                      NULL) != 0) return VM_RET0;
+                    return -1;
+                }
+                if (from_arr) {
+                    if (2 * n > total) {
+                        if (runtime_error(rt, GFA_ERR_POINTS_TOO_LARGE,
+                                          NULL) != 0) return VM_RET0;
+                        return -1;
+                    }
+                    for (i2 = 0; i2 < 2 * n; i2++) pts[i2] = (int)arr[i2];
+                } else if (rt->sp >= 2 * n) {
+                    for (i2 = 2 * n - 1; i2 >= 0; i2--) {
+                        gfa_value *pv = gfa_value_pop(rt);
+                        pts[i2] = pv ? (int)gfa_value_to_long(pv) : 0;
+                        if (pv) os_mem_free(pv);
+                    }
+                } else {
+                    break;   /* pas assez de points sur la pile */
+                }
+                if (mode == 1) {
+                    gfx_polygon(n, pts, 1);
+                } else if (mode == 2) {
+                    gfx_bezier(n, pts);
+                } else if (mode == 3) {
+                    for (i2 = 0; i2 < 2 * n; i2 += 2)
+                        gfx_plot(pts[i2], pts[i2 + 1]);
+                } else {
+                    gfx_polyline(n, pts);
+                }
+                gfx_update();
             }
             break;
 
@@ -2040,6 +2084,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             {
                 int ndim, i;
                 os_int32 dims[7];
+                os_int32 base = 0;
                 const char *name = NULL;
                 gfa_variable *dv;
                 if (inst->operand.str_index >= 0 &&
@@ -2058,10 +2103,18 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     if (dv == NULL || dv->type != GFA_VAR_ARRAY ||
                         dv->value.arr.data == NULL) {
                         gfa_var_type et = gfa_var_type_from_name(name);
+                        /* OPTION BASE est connu du codegen, pas du bytecode :
+                           on relit la base dans la variable existante (ERASE
+                           libere data et dim_sizes mais MENAGE le champ base),
+                           sinon base 0. Sans cela, tout tableau recree apres
+                           ERASE revenait a OPTION BASE 0. dims[] porte DEJA
+                           les extents (conversion faite au codegen). */
+                        if (dv != NULL && dv->type == GFA_VAR_ARRAY)
+                            base = dv->value.arr.base;
                         if (et == GFA_VAR_STRING || et == GFA_VAR_BOOL)
                             et = GFA_VAR_FLOAT;  /* tableaux numeriques */
                         gfa_var_array_create(rt->globals, name,
-                                             et, ndim, dims, 0);
+                                             et, ndim, dims, base);
                     }
                 }
             }

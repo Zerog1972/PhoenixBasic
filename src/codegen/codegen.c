@@ -85,6 +85,21 @@ static int cg_emit_ptr(codegen_ctx *ctx, gfa_opcode op, void *ptr) {
     if (idx >= 0) ctx->bc->code[idx].operand.ptr_val = ptr;
     return idx;
 }
+/*
+ * cg_set_poly_mode - Renseigne le mode de l'instruction OP_POLY_GFX emise a
+ * l'index `idx` : 0 = polyligne, 1 = polygone plein, 2 = bezier, 3 = marqueurs.
+ *
+ * Le mode va dans operand2, JAMAIS dans operand : pour la forme
+ * `POLYLINE n, pts&()`, ce meme champ porte le pointeur de la variable tableau
+ * (gfa_instruction.operand est une union). Ecrire operand.int_val ecrasait donc
+ * le pointeur par 0..3, et la VM dereferancait l'adresse 0x00000002 :
+ * violation d'acces systematique (defaut D7, corrige 2026-10-19).
+ */
+static void cg_set_poly_mode(codegen_ctx *ctx, int idx, os_int32 mode) {
+    if (idx < 0) return;
+    ctx->bc->code[idx].has_operand2 = 1;
+    ctx->bc->code[idx].operand2.index2 = (int)mode;
+}
 static int cg_current(codegen_ctx *ctx) {
     return gfa_bytecode_current_ip(ctx->bc);
 }
@@ -628,6 +643,18 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
               if (ndim > 0) {
                   int i;
                   gfa_var_type et = gfa_var_type_from_name(name_node->value.ident);
+                  /* GFA : DIM a(n) couvre les indices base..n INCLUS, soit
+                     n - base + 1 cases (DIM a(4) -> 0..4 avec OPTION BASE 0).
+                     dims[] doit porter le NOMBRE de cases par dimension :
+                     c'est lui qui sert au calcul d'indice plat et au controle
+                     d'etendue dans OP_ARRAY_LOAD / OP_ARRAY_STORE (defaut D8).
+                     Les constantes emises pour OP_DIM sont les memes : le
+                     runtime ne doit donc PAS reappliquer la conversion quand il
+                     recree le tableau apres ERASE. */
+                  for (i = 0; i < ndim; i++) {
+                      if (dims[i] < 0) dims[i] = 0;
+                      if (ctx->option_base == 0) dims[i] += 1;
+                  }
                   if (et == GFA_VAR_STRING || et == GFA_VAR_BOOL)
                       et = GFA_VAR_FLOAT;  /* tableaux numeriques uniquement */
                   gfa_var_array_create(ctx->sym, name_node->value.ident,
@@ -920,7 +947,7 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_expression(ctx, a0);
                     cg_emit_float_const(ctx, OP_PUSH_CONST, (double)2);
                     idx = cg_emit(ctx, OP_POLY_GFX);
-                    if (idx >= 0) ctx->bc->code[idx].operand.int_val = 0;
+                    cg_set_poly_mode(ctx, idx, 0);
                     break;
                 case 12:  /* RBOX x1,y1,dx,dy : rectangle relatif */
                     cg_expression(ctx, a0);
@@ -984,15 +1011,13 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                             a1->value.ident);
                         idx = cg_emit_ptr(ctx, OP_POLY_GFX,
                             (void *)av);
-                        if (idx >= 0)
-                            ctx->bc->code[idx].operand.int_val =
-                                (os_int32)(mode - 20);
                     } else {
                         idx = cg_emit(ctx, OP_POLY_GFX);
-                        if (idx >= 0)
-                            ctx->bc->code[idx].operand.int_val =
-                                (os_int32)(mode - 20);
                     }
+                    /* Le mode va dans operand2 : operand porte DEJA le
+                       pointeur de variable pour la forme tableau, et les deux
+                       champs sont une union (defaut D7). */
+                    cg_set_poly_mode(ctx, idx, (os_int32)(mode - 20));
                     break;
                 case 24:  /* CLIP/ACLIP x1,y1,x2,y2 */
                     cg_expression(ctx, a0);
