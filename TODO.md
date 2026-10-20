@@ -12,19 +12,26 @@
 
 ## Prochaines actions (résumé — détail et preuves dans PLAN.md)
 
-1. **Sécurité mémoire (avant tout le reste)** — D8 aucun contrôle des bornes de
-   tableaux (`z(5)=99` sur `DIM z(2)` passe → corruption du tas), D9 `SSORT`
-   non déterministe / abort `0xC0000409`, D7 `POLYLINE`/`POLYFILL`/`POLYMARK`/
-   `APOLY`/`CURVE` en forme `n, pts&()` → AV systématique (union `operand` écrasée
-   dans `codegen.c`).
-2. **Écarts de sémantique** — D1 `BGET/BPUT` (syntaxe GFA + décalage d'octet),
-   D2 `FIELD` multi-champs, D3 round-trip random I/O vide, D5 `RESUME` nu (boucle),
-   D4 `MAT XCPY`/`MAT NEG`, D10 `DIM?` inutilisable en expression.
+> **Sûreté mémoire : faite le 2026-10-19** (D7 AV systématique des polygones,
+> D8 aucun contrôle des bornes de tableaux, D9 tri non déterministe) — tenue par
+> `tests/test_bounds.bas` et `tests/test_poly.bas`. Ne pas refaire.
+
+1. **Exécuter une fois `make test-san`** sur une machine qui a `libasan`/`libubsan`
+   (ce n'est pas le cas du poste de développement actuel) : la cible et le job CI
+   `windows-asan` existent, mais **aucune sortie n'a encore été observée**. À rendre
+   bloquant dès la première sortie propre.
+2. **Écarts de sémantique, dans l'ordre : D8' → D1 → D2 → D3 → D5 → D4.**
+   D8' d'abord : `MAT` rend des valeurs fausses (`b() + a()` → `5` au lieu de `7`) —
+   deux causes isolées, l'opérande d'expression non relié au tableau et `base` non
+   hérité dans `mat_create_array()`. Puis D1 `BGET/BPUT` (syntaxe GFA + décalage
+   d'octet), D2 `FIELD` multi-champs, D3 round-trip random I/O vide, D5 `RESUME` nu
+   (boucle), D4 `MAT XCPY`/`MAT NEG`.
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les 10 défauts (D1…D10) sont détaillés avec leur preuve d'exécution et leur cause
-dans [`PLAN.md`](PLAN.md#défauts-connus).
+Les défauts **ouverts** (D1…D6, D7′, D8′) et les défauts **corrigés** (D7…D9) sont
+détaillés, avec leur preuve d'exécution et leur cause, dans
+[`PLAN.md`](PLAN.md#défauts-connus).
 
 ## Règle de maintenance
 

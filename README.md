@@ -163,7 +163,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Mathématiques** | 35 fonctions : SIN/COS/TAN/ATN/ASIN/ACOS/SINQ/COSQ/SINH/COSH/TANH, EXP/LOG/LOG10/SQR, ABS/SGN/INT/FRAC/FIX/ROUND/CEIL/TRUNC, MIN/MAX/EVEN/ODD/PRED/SUCC, FACT/COMBIN/VARIAT, RND, DEG/RAD, CFLOAT/CINT |
 | **Chaînes** | 28 fonctions : LEN, ASC, CHR$, VAL, VAL?, LEFT$/RIGHT$/MID$, INSTR, RINSTR, UPPER$/LCASE$/LOWER$/, UCASE$, TRIM$, STR$, BIN$, HEX$, OCT$, SPACE$, STRING$, MKI$/MKL$/MKS$/MKF$/MKD$, CVI/CVL/CVS/CVF/CVD |
 | **Opérateurs bits** | BTST, BSET, BCLR, BCHG, SHL, SHR, ROL, ROR |
-| **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT PRINT a()`. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
+| **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT b() = TRANS(a())`, `MAT PRINT a()` — valeurs vérifiées à l'exécution. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
 | **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (format #, ##.##, **, $$, +, -, ^^^^, virgules), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
 | **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST, CHAIN |
 | **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
@@ -202,14 +202,17 @@ ne doit jamais contenir de compteur d'état (c'est exactement ainsi que la
 documentation avait dérivé entre août et octobre 2026).
 
 ```bash
-python tools/probe_features.py            # 73 sondes : doc vs binaire, exit 1 si écart
-python tools/probe_features.py --markdown # tableau Markdown pour PLAN.md
+mingw32-make probe      # doc vs binaire : exit 1 dès qu'une affirmation est fausse
+mingw32-make probe-md   # tableau Markdown pour PLAN.md
+mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libubsan)
 ```
 
 En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
 `ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **10 défauts dont 3 de sécurité
-mémoire** à corriger avant toute fonctionnalité nouvelle.
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout des **défauts ouverts** — dont
+plusieurs écarts silencieux entre ce que promet un programme GFA et ce qu'exécute
+l'interpréteur — à corriger avant toute fonctionnalité nouvelle (table et preuves
+dans `PLAN.md`).
 
 ## Limitations
 
@@ -226,7 +229,7 @@ mémoire** à corriger avant toute fonctionnalité nouvelle.
 | `MALLOC` | Partiel — le libéré n'est pas complet |
 | Graphiques restants | BITBLT, VSETCOLOR, BOUNDARY, ARECT non câblés (le token existe, pas le parser) |
 | `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Corrigé** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`). Reste : la forme « points sur la pile » (`POLYLINE 2, 10,10,20,20`) n'est pas parsée, et 128 points maximum (erreur 27) |
-| **Matrices (`MAT`)** | Seules les formes listées plus haut fonctionnent : `MAT a = CLR` est refusé au parse, `MAT a = ONE` et `MAT a = CON` donnent *Runtime error 15*, `MAT a = ABS(a())` s'exécute mais **rend `0`**, `MAT NEG`/`MAT XCPY` sont refusés. Les formes mathématiques (`ADD`, `MUL`, `TRANS`, `INV`, `DET`, `READ`…) n'ont **aucun test** : ne pas les considérer comme disponibles. Voir PLAN.md **D8'** |
+| **Matrices (`MAT`)** | Audit exécuté forme par forme (2026-10-20) : **4 formes sur 16** donnent le résultat attendu (`SET`, `CPY`, `TRANS`, `PRINT`). **Cinq s'exécutent en rendant une valeur fausse** : `b() + a()` → `5` au lieu de `7`, `a() - b()` → `-2` au lieu de `3`, `b() * a()` → `0`, `ABS(a())` → `0`, `DET()` → `0` — les utiliser produira un calcul incorrect **sans message**. **Sept formes sont refusées** : `CLR`, `ONE`, `CON`, `IDENTITY`, `NEG`, `XCPY`, `MAT READ`, et le produit par un scalaire `MAT a = 3 * a()`. `INV`/`RANG`/`NORM`/`INPUT` n'ont aucune sonde : ne pas les considérer comme disponibles. Voir PLAN.md **D8'** |
 | Random I/O (`GET#`/`PUT#`) | Voir la ligne `FIELD` ci-dessous |
 | `BGET` / `BPUT` | Forme acceptée : `BGET #n, addr, count` (vmem). La forme GFA `BGET #n, var` est rejetée et l'aller-retour est décalé d'un octet. Voir PLAN.md **D1** |
 | `FIELD` | **Un seul champ** par instruction : `FIELD #1, 4 AS A$` passe, `FIELD #1, 4 AS A$, 4 AS B$` est rejeté ; l'aller-retour `PUT#`/`GET#` ne restaure pas les variables. `LSET`/`RSET` = simple affectation (pas de padding). Voir PLAN.md **D2/D3** |

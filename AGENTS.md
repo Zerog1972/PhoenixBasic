@@ -63,9 +63,19 @@ make test-bas    # Programmes BASIC uniquement
 # Sous Windows, `make` n'est pas sur le PATH : utiliser `mingw32-make`
 # (ex. `export PATH=/c/Apps/mingw64/bin:$PATH && mingw32-make test-all`).
 
-# Sonde « documentation vs binaire » : 86 mini-programmes .bas, exit 1 si
-# PLAN.md affirme quelque chose que l'executable ne fait pas (et inversement).
-python tools/probe_features.py
+# Sonde « documentation vs binaire » : un mini-programme .bas par fonction GFA,
+# chacun portant l'affirmation de PLAN.md (OK / MANquant / STUB / PARTIEL / CRASH /
+# DOIT-ECHOUER / VAUX-FAUX). Exit 1 des que le document et l'executable divergent,
+# dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
+# documentee). Etape BLOQUANTE de la CI.
+make probe        # ou : python tools/probe_features.py
+make probe-md     # tableau Markdown pour PLAN.md
+
+# Suite .bas rejouee sous AddressSanitizer + UBSan. La cible detecte l'absence de
+# libasan/libubsan (cas d'un MinGW-w64 nu) et rend 1 avec la commande d'installation
+# au lieu de simuler un succes : job CI `windows-asan`, non bloquant pour l'instant.
+make test-san
+
 make clean    # Nettoie build/
 ```
 
