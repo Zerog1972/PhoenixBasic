@@ -7,6 +7,14 @@
 CC       = gcc
 CFLAGS   = -ansi -pedantic-errors -Wall -Wextra -O2
 
+# --- Dependances d'en-tetes automatiques ------------------------------------
+# -MMD ecrit un .fichier.d a cote de chaque .o, -MP evite l'erreur « No such file
+# or directory » quand un .d reference un en-tete supprime. Avant cela la regle
+# dependait de $(wildcard src/*/*.h) : changer gfx.h recompilait les 19 modules.
+# Variable separee et non CFLAGS += parce que la CI passe CFLAGS="..." sur la
+# ligne de commande, ce qui rend tout += dans le Makefile inoperant.
+DEPFLAGS = -MMD -MP
+
 INCLUDES = -Isrc/utils -Isrc/builtins -Isrc/io -Isrc/events -Isrc/sound \
            -Isrc/tos -Isrc/runtime -Isrc/memory -Isrc/lexer -Isrc/parser \
            -Isrc/codegen -Isrc/graphics
@@ -58,12 +66,16 @@ SRCS = src/utils/os_layer.c src/builtins/strings.c src/builtins/gfamath.c \
 
 # En-tetes : toute modification d'un .h force la recompilation de tous
 # les objets (grossier mais fiable — aucun tracking fin de dependances).
-HDRS = $(wildcard src/*.h) $(wildcard src/*/*.h)
+# Les .d generationnels (DEPFLAGS) remplacent la dependance globale aux en-tetes.
 
 OBJS = $(patsubst src/%.c,$(BUILDDIR)/%.o,$(SRCS))
 
 # Application principale
 APP = $(BUILDDIR)/gfabasic$(EXE)
+
+# Binaire execute par les recettes de test. Par defaut celui du build normal ;
+# test-san le remplace par la version instrumentee (meme boucle, meme oracle).
+APP_RUN = $(APP)
 
 # cmd.exe n'accepte pas les barres obliques dans le nom d'un programme lance :
 # variante a barres inverse utilisee par les recettes tournees sous cmd.
@@ -73,7 +85,7 @@ else
   APPCMD = $(subst /,\,$(APP))
 endif
 
-.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas test-all clean distclean
+.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas test-all test-san probe probe-md clean distclean
 
 all: app
 	@echo "=========================================="
@@ -94,9 +106,9 @@ app: $(APP)
 runtime: $(OBJS)
 	@echo "All modules compiled ($(words $(OBJS)) objects)."
 
-# Regle generique (dependance sur tous les en-tetes)
-$(BUILDDIR)/%.o: src/%.c $(HDRS) | $(BUILDDIR)/dirs
-	$(CC) $(CFLAGS) $(INCLUDES) -c $< -o $@
+# Regle generique : les dependances d'en-tetes viennent du .d genere par -MMD
+$(BUILDDIR)/%.o: src/%.c | $(BUILDDIR)/dirs
+	$(CC) $(CFLAGS) $(DEPFLAGS) $(INCLUDES) -c $< -o $@
 
 $(BUILDDIR)/dirs:
 	-@$(MKDIR) $(BUILDDIR)/utils $(BUILDDIR)/builtins $(BUILDDIR)/io
@@ -156,10 +168,10 @@ test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fa
 # une boucle for mono-ligne). La CI doit donc tourner sous sh.
 TESTBAS_OUT = $(BUILDDIR)/test_bas.out
 ifneq ($(findstring sh,$(SHELL)),)
-  TESTBAS_LOOP = fails=0; for f in $(TESTDIR)/test_*.bas; do echo "--- $$f ---"; $(APP) "$$f" > $(TESTBAS_OUT) 2>&1; st=$$?; cat $(TESTBAS_OUT); if [ $$st -ne 0 ]; then echo "ECHEC (code retour != 0) : $$f"; fails=$$((fails+1)); elif grep -Eq 'KO|ECHEC|FAIL' $(TESTBAS_OUT); then echo "ECHEC (marqueur d'erreur dans la sortie) : $$f"; fails=$$((fails+1)); fi; done; if [ $$fails -ne 0 ]; then echo "*** $$fails programme(s) .bas en echec ***"; exit 1; fi
+  TESTBAS_LOOP = fails=0; for f in $(TESTDIR)/test_*.bas; do echo "--- $$f ---"; $(APP_RUN) "$$f" > $(TESTBAS_OUT) 2>&1; st=$$?; cat $(TESTBAS_OUT); if [ $$st -ne 0 ]; then echo "ECHEC (code retour != 0) : $$f"; fails=$$((fails+1)); elif grep -Eq 'KO|ECHEC|FAIL' $(TESTBAS_OUT); then echo "ECHEC (marqueur d'erreur dans la sortie) : $$f"; fails=$$((fails+1)); fi; done; if [ $$fails -ne 0 ]; then echo "*** $$fails programme(s) .bas en echec ***"; exit 1; fi
 else
   TESTBAS_GLOB = $(subst /,\,$(TESTDIR))\test_*.bas
-  TESTBAS_LOOP = for %f in ($(TESTBAS_GLOB)) do @(echo --- %~nxf --- & $(APPCMD) "%f" || exit 1)
+  TESTBAS_LOOP = for %f in ($(TESTBAS_GLOB)) do @(echo --- %~nxf --- & $(subst /,\,$(APP_RUN)) "%f" || exit 1)
 endif
 
 test-bas: $(APP)
@@ -167,8 +179,81 @@ test-bas: $(APP)
 	@$(TESTBAS_LOOP)
 	@echo "=== All BASIC tests done ==="
 
+# --- ASan / UBSan : la suite .bas rejouee sous sanitizeurs --------------------
+#
+# Pourquoi cette cible existe : la suite etait verte pendant que l'interpreteur
+# ecrivait hors des blocs (D7/D8 corriges le 2026-10-19). Un code retour 0 ne
+# dit rien de l'integrite memoire ; ASan le dit.
+#
+# La cible refuse de simuler un succes : si la chaine d'outils ne fournit pas
+# libasan/libubsan (c'est le cas de MinGW-w64 nu, verifie par -print-file-name),
+# elle rend 1 avec la commande d'installation.
+SAN_FLAGS  = -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined              -fno-sanitize-recover=all
+SANBUILDDIR = $(BUILDDIR)/san
+SANOBJS     = $(patsubst src/%.c,$(SANBUILDDIR)/%.o,$(SRCS))
+SAN_APP     = $(SANBUILDDIR)/gfabasic$(EXE)
+
+ASAN_LIB  := $(shell $(CC) -print-file-name=libasan.a 2>/dev/null)
+UBSAN_LIB := $(shell $(CC) -print-file-name=libubsan.a 2>/dev/null)
+ifneq ($(ASAN_LIB),libasan.a)
+ifneq ($(UBSAN_LIB),libubsan.a)
+  HAVE_SAN = 1
+endif
+endif
+
+$(SANBUILDDIR)/dirs:
+	-@$(MKDIR) $(SANBUILDDIR)/utils $(SANBUILDDIR)/builtins $(SANBUILDDIR)/io
+	-@$(MKDIR) $(SANBUILDDIR)/events $(SANBUILDDIR)/sound $(SANBUILDDIR)/tos
+	-@$(MKDIR) $(SANBUILDDIR)/runtime $(SANBUILDDIR)/memory
+	-@$(MKDIR) $(SANBUILDDIR)/lexer $(SANBUILDDIR)/parser $(SANBUILDDIR)/codegen
+	-@$(MKDIR) $(SANBUILDDIR)/graphics
+	-@$(TOUCH) $(SANBUILDDIR)/dirs
+
+$(SANBUILDDIR)/%.o: src/%.c | $(SANBUILDDIR)/dirs
+	$(CC) $(CFLAGS) $(SAN_FLAGS) $(INCLUDES) -c $< -o $@
+
+$(SAN_APP): $(SANOBJS) src/main.c
+	-@$(MKDIR) $(SANBUILDDIR)
+	$(CC) $(CFLAGS) $(SAN_FLAGS) $(INCLUDES) -o $(SAN_APP) src/main.c $(SANOBJS) -lm
+
+# detect_leaks=0 : l'interpreteur alloue beaucoup et ne libere pas tout (les
+# chaines des variables, les tableaux effaces). Les fuites sont un chantier
+# distinct ; ce qu'on cherche ici, ce sont les debordements et le desindexation,
+# qui restent mortels avec -fno-sanitize-recover=all.
+test-san:
+ifeq ($(HAVE_SAN),1)
+ifneq ($(findstring sh,$(SHELL)),)
+	@$(MAKE) --no-print-directory $(SAN_APP)
+	@echo "=== Suite .bas sous ASan + UBSan ==="
+	@ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) --no-print-directory test-bas APP_RUN=$(SAN_APP)
+else
+	@echo "test-san : sanitizeurs disponibles mais la boucle .bas exige un shell POSIX."
+	@exit 1
+endif
+else
+	@echo "test-san : $(CC) ne fournit ni libasan ni libubsan (constat: $(ASAN_LIB) / $(UBSAN_LIB))."
+	@echo "  Windows / MSYS2 : pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan"
+	@echo "  La CI windows-mingw installe ces paquets et execute cette cible."
+	@exit 1
+endif
+
+# --- Sonde « documentation vs executable ------------------------------------
+# Chaque ligne de tools/probe_features.py est une phrase de PLAN/README + le
+# programme .bas qui doit la verifier. Sortie 1 des que l'ecart revient.
+PYTHON ?= python
+
+probe: $(APP)
+	@$(PYTHON) tools/probe_features.py
+
+probe-md: $(APP)
+	@$(PYTHON) tools/probe_features.py --markdown
+
 clean:
 	-@$(RMDIR) $(BUILDDIR)
 	-@$(RM) __test_*.tmp
 
 distclean: clean
+
+# Dependances d'en-tetes generees par -MMD (absentes au premier build : -include
+# les tolere).
+-include $(OBJS:.o=.d) $(SANOBJS:.o=.d)

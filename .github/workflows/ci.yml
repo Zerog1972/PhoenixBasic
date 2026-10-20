@@ -19,6 +19,17 @@
 #     opendir/unlink/statvfs/gettimeofday est le travail qui debloquerait une
 #     vraie suite complete sous Linux (et valgrind/ASan, et la couverture).
 #
+#   windows-asan : la meme suite .bas rejouee sous AddressSanitizer +
+#     UndefinedBehaviorSanitizer. Etape non bloquante (continue-on-error) :
+#     l'interpreteur a encore des comportements a inventorier (MAT, D8') et la
+#     sortie n'a jamais ete observee avec cette chaine d'outils. A rendre
+#     bloquante des la premiere sortie propre — c'est elle qui aurait arrete
+#     l'interpreteur (D7) et corrompu le tas (D8) pendant que la suite etait verte.
+#
+#   probe : « make probe » rejoue tools/probe_features.py, une sonde par phrase
+#     de PLAN.md/README.md qui decrit un comportement. Etape bloquante : c'est
+#     elle qui empeche la documentation de redevenir fausse apres un commit.
+#
 # Non couvert volontairement : la cible Atari (Makefile.atari + Pure C 1.1),
 # compilateur proprietaire indisponible sur les herbergeurs.
 
@@ -55,6 +66,7 @@ jobs:
           install: >-
             mingw-w64-x86_64-gcc
             make
+            mingw-w64-x86_64-python
 
       - name: Suite de tests (CFLAGS du Makefile)
         run: |
@@ -68,6 +80,47 @@ jobs:
           export PATH=/mingw64/bin:$PATH
           make clean
           make CFLAGS="-ansi -pedantic-errors -Wall -Wextra -Werror -O2" test-all
+
+      # BLOQUANT. Une ligne de la sonde = une phrase de PLAN.md ou README.md +
+      # le programme .bas qui doit la verifier. Sortie 1 des que le binaire se
+      # contredit, ou des qu'une fonction annoncee execute ne s'execute plus.
+      # Sans cette etape, la documentation a vecoute un mois en annoncant
+      # « POLYLINE : fait » alors qu'elle plantait par une erreur de segmentation.
+      - name: Sonde documentation vs executable (86 sondes)
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          make probe
+
+  windows-asan:
+    name: Windows / MinGW-w64 sous ASan + UBSan (non bloquant)
+    runs-on: windows-latest
+    continue-on-error: true
+    defaults:
+      run:
+        shell: msys2 {0}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Outillage MSYS2 (gcc + runtime des sanitizeurs)
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-libasan
+            mingw-w64-x86_64-libubsan
+            make
+
+      # Le Makefile refuse d'inventer cette cible quand libasan/libubsan sont
+      # absents (c'est le cas d'un MinGW-w64 nu, donc aussi de celui du
+      # developpeur) : il rend 1 avec la commande d'installation au lieu de
+      # faire semblant de tester.
+      - name: Suite .bas sous ASan + UBSan
+        run: |
+          export PATH=/mingw64/bin:$PATH
+          make clean
+          make test-san
 
   linux-c89:
     name: Linux / C89 pedantique (noyau portable)
