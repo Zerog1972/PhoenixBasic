@@ -1,0 +1,39 @@
+# Fins de ligne — le depot est en LF, y compris sous Windows
+# ==========================================================
+# Sans ce fichier, un depot tourne avec core.autocrlf=true : le checkout ecrit
+# les sources en CRLF, et tout fichier ecrit depuis un outil POSIX (gcc, python,
+# editeurs) declenche a chaque commit « LF will be replaced by CRLF ». Le projet
+# Le projet a une double cible (hote + Pure C Atari ST) et une CI Linux : les
+# sources doivent avoir exactement les memes octets sur toutes les machines,
+# sinon les diffs et les empreintes de fichiers divergent pour rien.
+#
+# Regle : LF partout pour le texte, CRLF seulement pour ce que cmd.exe execute.
+
+* text=auto eol=lf
+
+# Scripts destines a cmd.exe : CRLF obligatoire. Les trois .bat du depot
+# utilisent des etiquettes + GOTO, et l'analyseur de cmd.exe est sensible aux
+# lignes LF-only dans ce cas precis.
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.PRJ  text eol=crlf
+
+# Ne jamais convertir : images, disquettes/ROM Atari, objets.
+*.png  binary
+*.gif  binary
+*.jpg  binary
+*.ico  binary
+*.o    binary
+*.a    binary
+*.prg  binary
+*.TOO  binary
+*.img  binary
+*.st   binary
+*.tos  binary
+*.tap  binary
+*.rsc  binary
+*.RSC  binary
+
+# Sorties de tests et dumps : pas de diff texte inutile dans git log.
+*.out  -text
+*.log  -text
