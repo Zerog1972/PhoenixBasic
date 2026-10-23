@@ -56,6 +56,20 @@ static int gfa_keybuf_pop(gfa_runtime *rt)
 }
 
 /*
+ * gfa_keybuf_push - Ajoute un code a la fin du tampon clavier emule.
+ * Le tampon est borne (runtime.h : keybuf[32]) ; au dela, les caracteres
+ * supplementaires sont ignores, ce qui reste preferable a un ecrasement.
+ */
+static void gfa_keybuf_push(gfa_runtime *rt, int code)
+{
+    if (rt == NULL) return;
+    if (rt->keybuf_count >= (int)(sizeof(rt->keybuf) / sizeof(rt->keybuf[0])))
+        return;
+    rt->keybuf[rt->keybuf_count] = code;
+    rt->keybuf_count++;
+}
+
+/*
  * vm_exec_builtin - Execute l'opcode OP_CALL_BUILTIN.
  * operand = type de token de la fonction ; les parametres sont
  * sur la pile (le dernier push = le dernier argument).
@@ -88,6 +102,7 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     case TOK_ASIN: case TOK_ACOS: case TOK_SINH: case TOK_COSH: case TOK_TANH:
                     case TOK_SINQ: case TOK_COSQ:
                     case TOK_DEG: case TOK_RAD: case TOK_CFLOAT:
+                    case TOK_CINT:
                     case TOK_RND: case TOK_FACT: case TOK_PRED: case TOK_SUCC:
                     case TOK_VARIAT:
                         arg1 = gfa_value_pop(rt);
@@ -143,6 +158,13 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                                     }
                                     break;
                                 case TOK_CFLOAT: result_f = x; break;
+                                /* D10 : CINT etait lexie et parse mais n'avait
+                                   aucun cas ici : gfa_cint() (gfamath.c) n'etait
+                                   appelee de nulle part et la valeur traversait
+                                   l'appel intacte (CINT(7.9) rendait 7.9). */
+                                case TOK_CINT:
+                                    result_f = (double)gfa_cint(x);
+                                    break;
                                 case TOK_PRED:  result_f = (double)gfa_pred((os_int32)x); break;
                                 case TOK_SUCC:  result_f = (double)gfa_succ((os_int32)x); break;
                                 default: break;
@@ -979,16 +1001,24 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                        (emule : conserve la derniere definition). */
                     case TOK_KEY:
                         {
-                            gfa_value *v1 = 0, *v2 = 0;
+                            gfa_value   *v1 = 0, *v2 = 0;
+                            const char  *p  = 0;
                             if (rt->sp >= 2) {
                                 v2 = gfa_value_pop(rt);
                                 v1 = gfa_value_pop(rt);
                             } else if (rt->sp >= 1) {
                                 v1 = gfa_value_pop(rt);
                             }
+                            /* D13 : la chaine etait ECRITE sur la console au lieu
+                               d'etre versee dans le tampon clavier emule deja la
+                               pour KEYPRESS/KEYGET. KEY 1,"abc" affichait donc
+                               « abc » a l'ecran et le programme ne recoverait
+                               aucune touche. */
                             if (v1 && v2 && v2->type == GFA_VAL_STRING &&
-                                v2->data.s)
-                                os_con_output_string(v2->data.s);
+                                v2->data.s) {
+                                for (p = v2->data.s; *p != '\0'; p++)
+                                    gfa_keybuf_push(rt, (int)(unsigned char)*p);
+                            }
                             if (v1) {
                                 if (v1->owns_string && v1->data.s) os_mem_free(v1->data.s);
                                 os_mem_free(v1);
@@ -1923,14 +1953,34 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                             gfa_value_push_long(rt, 0);
                         }
                         break;
+                    /* D14 : ces stubs ne depilaient pas leurs arguments. Le filet
+                       de securite de fin de fonction tronque la pile PAR LE HAUT
+                       (while (rt->sp > expected_sp) discard) : un stub qui ne poppe
+                       rien voyait donc son PROPRE resultat jete, et la valeur
+                       rendue etait le dernier argument reste en place. D'ou
+                       SHEL_FIND nu = 1 (documente) mais SHEL_FIND(0) = 0. Ici on
+                       depile exactement argc_call valeurs, puis on rend la sienne. */
                     case TOK_SHEL_FIND:
-                        gfa_value_push_long(rt, 1); /* le shell hote existe */
-                        break;
                     case TOK_SHEL_READ:
                     case TOK_SHEL_WRITE:
                     case TOK_SHEL_GET:
                     case TOK_SHEL_PUT:
-                        gfa_value_push_long(rt, 0);
+                        {
+                            int        drop = argc_call;
+                            gfa_value *arg  = 0;
+                            while (drop > 0 && rt->sp > 0) {
+                                arg = gfa_value_pop(rt);
+                                if (arg != NULL) {
+                                    if (arg->owns_string && arg->data.s)
+                                        os_mem_free(arg->data.s);
+                                    os_mem_free(arg);
+                                }
+                                drop--;
+                            }
+                            /* SHEL_FIND : le shell hote existe (valeur documente) */
+                            gfa_value_push_long(rt,
+                                func_tok == TOK_SHEL_FIND ? 1 : 0);
+                        }
                         break;
 
                     /* --- WAVE : son avec enveloppe (hote) --- */

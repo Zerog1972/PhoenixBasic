@@ -67,6 +67,12 @@ const gfa_keyword_entry gfa_keywords[] = {
     {"CALL",               TOK_CALL},
     {"CARD",               TOK_CARD},
     {"CASE",               TOK_CASE},
+    /* D10 : cette ligne manquait. CEIL n'apparaissait que dans la liste de noms
+       plus bas : le mot etait donc lexie comme un identifiant, les case
+       TOK_CEIL_TOK du parser et de la VM devenaient du code mort, et CEIL(2.1)
+       rendait 0 sans la moindre erreur. Un mot-cle absent de cette table est
+       injoignable, meme cable ailleurs (voir tools/check_keywords.py). */
+    {"CEIL",               TOK_CEIL_TOK},
     {"CFLOAT",             TOK_CFLOAT},
     {"CHAIN",              TOK_CHAIN},
     {"CHDIR",              TOK_CHDIR},

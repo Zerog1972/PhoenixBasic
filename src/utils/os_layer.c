@@ -1203,17 +1203,24 @@ void os_con_cursor_goto(int col, int line)
     if (col < 1) col = 1;
     if (line < 1) line = 1;
 
-    /*
-     * On emet les deux sequences : d'abord ANSI (moderne),
-     * puis VT-52 (fallback).
-     */
-    /* ANSI : ESC [ line ; col H */
+    /* ANSI : ESC [ line ; col H — sequence comprise par tout terminal moderne
+       et par la console Windows. */
     fprintf(stdout, "\033[%d;%dH", line, col);
 
+    /* D16 : le VT-52 (ESC Y line+31 col+31) n'est emis QUE pour la cible Atari.
+       Il etait emis SYSTEMATIQUEMENT apres l'ANSI : un terminal ANSI ignore la
+       sequence ESC Y et affiche les deux octets de parametre qui la suivent,
+       ce qui faisait apparaitre deux caracteres parasites devant tout PRINT AT
+       ou LOCATE (« Y#" » pour (3,4)). Sur Atari ST / MiNT, le VT-52 est en
+       revanche le protocole natif du clavier ecran : on le garde, mais cantonne.
+       Les deux sequences ne sont pas cumulees : la seconde ecrasait la premiere
+       sans rien ajouter sur un hote ANSI. */
+#ifdef GFA_TARGET_MINT
     /* VT-52 : ESC Y line+31 col+31 */
     if (line <= 24 && col <= 80) {
         fprintf(stdout, "\033Y%c%c", (char)(line + 31), (char)(col + 31));
     }
+#endif
 
     fflush(stdout);
 }
