@@ -6,8 +6,8 @@
 > et en dessous de lui : le code, puis la sortie de `make test-all`.
 >
 > Dernière vérification : **2026-10-23**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
-> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 420 assertions
-> C + 32 programmes `.bas`), `make probe` (exit 0, **136 sondes**) et `make test-san`
+> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 427 assertions
+> C + 32 programmes `.bas`), `make probe` (exit 0, **144 sondes**) et `make test-san`
 > (exit 1 pour cause de `libasan` absente — c'est son comportement documenté).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
 > 19 sondes. Passe du 2026-10-23 : **D10, D13, D14 et D16 sont corrigés**, leurs sondes
@@ -28,7 +28,13 @@
 > position du pointeur) et **D20** (`LOC(#n)` rendait `pos/128 + 1`, convention des
 > BASIC à pages de 128 octets, pas des octets).
 >
-> Compteur : **9 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
+> Quatrième passe du même jour : **D2 et D3 corrigés** — les enregistrements
+> directs (`FIELD` multi-champs, `LSET`/`RSET` justifiés, `PUT#`/`GET#` qui touchent
+> le disque, `RECORD #n,r`) fonctionnent, tenus par 8 sondes et 7 assertions C. Cinq
+> causes emboîtées, dont **une que j'avais écrite puis vérifiée fausse** — voir la
+> « quatrième passe » ci-dessous.
+>
+> Compteur : **8 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
 > **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) — **D11** (`EVERY`/`AFTER`) est passé
 > de l'autre côté dans la seconde passe de la journée.
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
@@ -41,8 +47,8 @@
 ## Vue d'ensemble
 
 ```
-mingw32-make test-all      →  exit 0   (420 assertions C exécutées + 32 programmes .bas)
-python tools/probe_features.py → exit 0   (136 sondes, 0 écart doc/binaire)
+mingw32-make test-all      →  exit 0   (427 assertions C exécutées + 32 programmes .bas)
+python tools/probe_features.py → exit 0   (144 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -56,7 +62,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths (**hors `CEIL`/`CINT` → D10**), chaînes (31), bits (8), MAT (**4 formes sur 16 → D8'**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | 🟠 B — moyen | **5 items** | `BITBLT`, `VSETCOLOR`, `BOUNDARY`, `ARECT`, `DRAW(q)` — tokens présents, parser absent |
-| 🔴 Défauts | **9 ouverts** | D2…D6, D7′, D8′ + **D12, D15** — **D1 retiré le 2026-10-23 : double fausse alerte** (sur les 7 ouverts le 2026-10-22 ; **D10, D11, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **8 ouverts** | D4…D6, D7′, D8′ + **D12, D15** — **D2 et D3 corrigés le 2026-10-23** (quatrième passe), **D1 retiré : double fausse alerte** (sur les 7 ouverts le 2026-10-22 ; **D10, D11, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -92,7 +98,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-10-23 : 136 sondes, 136 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-10-23 : 144 sondes, 144 cohérentes, 0 écart → exit 0**, et `make lint`
 (548 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -355,8 +361,7 @@ entre le programme GFA de l'utilisateur et son exécution.
 
 | ID | Symptôme | Reproduction | Cause / piste | Impact |
 |----|----------|--------------|---------------|--------|
-| **D2** | `FIELD #1, 4 AS A$, 4 AS B$` (multi-champs) → erreur de parse | 2 champs | `parser.c:345` ne consomme **qu'un** champ (taille + nom), pas de liste | **Élevé** : tout programme à enregistrements est bloqué |
-| **D3** | Round-trip random I/O perd les données : `FIELD #1,4 AS A$ : A$="ABCD" : PUT #1` puis `GET #1` → `A$` vide | sonde `FIELD` | `gfa_put_channel`/`gfa_get_channel` n'écrivent ni ne lisent le buffer champ dans la variable | **Élevé** (cf. C5) |
+
 | **D4** | `MAT XCPY(a(),1,1,2)` et `MAT a = NEG(a())` → *Runtime error 15* | sondes | mots-clés lexiqués (`keywords.c:668/671`) mais pas de chemin AST→opcode | Moyen |
 | **D5** | `RESUME` nu dans un handler non échappé : rejoue l'instruction fautive en boucle (puis `0xC0000005`) | `ON ERROR GOTO h : ERROR 7 : h: : RESUME` (sans `GOTO` d'échappement) | `OP_RESUME` (`vm_statement.c`) n'assainit ni `resume_ip` ni le re-trap ; pas de garde anti-récursion d'erreur. `RESUME NEXT` **fonctionne** (`tests/test_onerror.bas`) | Moyen |
 | **D6** | `W:`/`L:` non reconnus en argument de `OPEN`, et le typage `W:`/`L:` d'un paramètre n'a **aucun effet** (`W:incw(x)` avec `v = v + 1` laisse `x = 5`) | sonde `OPEN W:` ; C7 | Parser : modes d'accès absents ; call frames non typés | **Élevé** : E/S directes et passage typé |
@@ -435,6 +440,40 @@ la journée corrigeaient des écarts entre le README et le binaire ; D1 montrait
 entre le manuel et la **fiche de défaut**. D'où la source de référence désormais citée
 dans `AGENTS.md`, et la règle : **avant de corriger, reproduire ; avant de reproduire,
 citer.**
+
+### Quatrième passe du 2026-10-23 — les enregistrements directs (D2, D3)
+
+`FIELD` multi-champs était annoncé cassé : il l'était. Le round-trip random
+l'était beaucoup plus qu'écrit : **`OPEN "R"` ne créait jamais le fichier**, et le
+programme continuait comme si de rien n'était. Mesuré avant correction : `EXIST(f$)`
+valait `0` pendant et après le programme, et `LOF` valait `0` à la réouverture. Le
+round-trip « marche » n'était que l'affectation `LSET` qui laissait la variable
+chargée.
+
+Cinq causes emboîtées, toutes mesurées — la donnée écrite est le résultat des cinq :
+
+| # | Cause | Comment elle a été vue | Correction |
+|---|---|---|---|
+| 1 | `OS_FMODE_RANDOM = "r+b"` : **ne peut pas créer** | `EXIST(f$)` = `0` pendant et après | repli sur la création quand `r+b` échoue — sans rien détruire : on ne tente le repli que parce qu'il n'y avait rien à lire |
+| 2 | `vm_statement.c:1051` **jette le code retour** de `gfa_open()` | le programme ne s'arrête pas sur un canal fermé | `runtime_error()` ; les codes de `gfa_open` sont déjà des numéros GFA (21/22/23/48/49/50), sauf `-33` (GEMDOS) à convertir |
+| 3 | Le parser ne consommait **qu'un** champ (D2) | `PARSE_ERR` sur le deuxième `, 4 AS B$` | liste `[, num AS var$]…` (manuel : « *can be repeated* »), chaines `[canal, taille, nom, …]`, et vérification que la somme tient dans l'enregistrement |
+| 4 | `LSET`/`RSET` = simple affectation : le champ n'était jamais rempli | fichier créé mais plein d'espaces (`DS=32,32`) | `PUT#` emballe les variables dans le buffer en appliquant la justification du dernier `LSET`/`RSET`, `GET#` les déballle |
+| 5 | **Numérotation d'enregistrement 0-based** au lieu de 1 | `LOF(1)` = **24** après un seul `PUT #1,1` sur un enregistrement de 12 : écrit à l'offset 12 | `record_num - 1` à la frontière, comme l'écrit le manuel (« *'r' is number of the record … (1 to 65535)* ») |
+| 6 | La variable champ n'était **jamais déclarée** | le fichier était plein d'espaces… jusqu'à ce qu'un `PRINT a$` soit ajouté, et alors tout marchait : c'est le `PRINT` qui déclarait la variable | `FIELD`/`LSET`/`GET` créent la variable texte si elle manque (GFA crée à la première référence) |
+
+**Et une cause que j'ai écrite, puis reconnue fausse.** J'avais noté qu'un
+`gfa_field()` dimensionnant le buffer à la taille du *premier champ* faisait écrire
+`record_length` octets hors d'une zone de 4 — donc un dépassement de tas. **Faux** :
+`gfa_open()` alloue déjà ce buffer à `record_len` pour tout canal Random, avant le
+premier `FIELD`. Preuve : j'ai réinjecté la formule incriminée dans le test de taille —
+il ne rougeait pas, parce qu'il n'y avait rien à réparer. Le commentaire est corrigé
+dans `files.c`/`files.h`, l'assertion de taille reste (c'est un invariant dont dépendent
+`PUT#`/`GET#`, et il n'était nommé par aucun test), mais **nommée comme invariant
+vérifié, pas comme correction**.
+
+Ce qui reste hors périmètre, dans le même paragraphe du manuel : la seconde forme de
+`FIELD`, `FIELD #n, num AT(pointeur)`, qui loge des variables **numériques** dans
+l'enregistrement (exemple du manuel : `FIELD #2,4 AS a$,2 AT(*b&),8 AT(*c#),6 AS d$`).
 
 ### D8' en détail : `MAT` forme par forme
 
@@ -619,7 +658,7 @@ d'instruction `WAVE`) →
 | **C2** | `ON MENU …` (6 variantes) | ⏳ parsé, sans effet | Dépend de C1 |
 | **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ⏳ `INTIN/PTSIN/WORK_OUT` retournent 0 ; `CONTRL` inutilisable en position d'instruction (`tok=266`) | Interface VDI sur tableaux de paramètres + backend `gfx` |
 | **C4** | **MAT** | ⚠️ Audit **terminé** le 2026-10-20 (16 formes exécutées, table dans **D8'**) : `SET`/`CPY`/`TRANS`/`PRINT` ✅ ; `ADD`/`SUB`/`MUL`/`ABS`/`DET` exécutés mais **faux** ; `CLR`/`ONE`/`CON`/`IDENTITY`/`NEG`/scalaire/`READ` refusés. `INV`/`RANG`/`NORM`/`INPUT` n'ont toujours **aucune** sonde et ne doivent pas être considérés comme faits | D8' d'abord : une seule correction de câblage d'opérande fait basculer `ADD`/`SUB`/`MUL`/`ABS` ensemble ; puis **D4** (`XCPY`, `NEG`), puis sondes `INV`/`RANG`/`NORM`/`INPUT` |
-| **C5** | **Fichiers random** `FIELD`/`GET#`/`PUT#`/`LSET`/`RSET` | ⏳ parse mono-champ seulement, round-trip vide, `LSET`/`RSET` = simple affectation sans padding | Record I/O layer (buffer par canal + découpage champs) → voir **D2/D3** |
+| **C5** | **Fichiers random** `FIELD`/`GET#`/`PUT#`/`LSET`/`RSET`/`RECORD` | ✅ **fait le 2026-10-23** : table de champs par canal, buffer à la taille de l'enregistrement, `LSET`/`RSET` justifiés, `RECORD #n,r`, numérotation 1-based | La forme `FIELD #n, num AT(pointeur)` du manuel (variables numériques dans l'enregistrement) reste hors périmètre |
 | **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ⏳ `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT` retournent 0, `SHEL_FIND` **nu** retourne 1, `MERGE` est **no-op silencieux** (`parser.c:834`). ⚠️ aucun de ces stubs ne dépile ses arguments : `SHEL_FIND(0)` rend 0 (**D14**) | Dépiler `argc` dans les stubs (**D14**), `SHEL_READ` (cmdline hôte), `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
 | **C7** | **`W:` / `L:`** (passage typé par référence) | ❌ **parsé mais sans effet** : `W:incw(x)` avec `v = v + 1` laisse `x = 5` | AST + call frames : encapsuler l'argument en word/long partagé |
 | **C8** | **TOS** (GEMDOS/BIOS/XBIOS étendu) | ✅ **26 appels GEMDOS réels** dans `tos.c` (+ 5 BIOS, + 8 XBIOS), `GEMDOS()/BIOS()/XBIOS()` émis. ⏳ le reste de la table → `-32` (EINVFN) | `Fgetdta/Fsetdta/Fsfirst/Fsnext`, XBIOS `Setscreen/Setpalette`, `Pexec` (optionnel) |
@@ -633,7 +672,7 @@ d'instruction `WAVE`) →
 | `src/runtime/vm_statement.c` | garde `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) | AES/VDI |
 | `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) ; `EOF` sur la position du pointeur (**D19**) ; `LOC` en octets (**D20**) | buffer champs random I/O (**D3**) — `BGET`/`BPUT` (**D1**) n'avait rien à corriger |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
-| `src/parser/parser.c` | `FIELD` multi-champs (**D2**), `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
+| `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
 | `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | `DRAW(q)` (B-5), AES/VDI/SHEL |
 | `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |
@@ -661,7 +700,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **136 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **144 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |
@@ -690,8 +729,8 @@ Deux limites à ne pas oublier :
      **Elle n'a encore jamais produit de sortie** : le poste de développement n'a pas
      `libasan`. Première action utile de ce chantier : l'exécuter une fois sur une
      machine qui a les bibliothèques, et décider de la rendre bloquante.
-2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D2 → D3 → D5 → D4** (D1 retiré :
-   double fausse alerte, voir la troisième passe).
+2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D5 → D4** (D1 retiré : double
+   fausse alerte ; D2 et D3 corrigés dans la quatrième passe).
    Une instruction acceptée qui ne fait pas ce qu'elle promet (`MAT a = b() + a()` qui
    rend `5` au lieu de `7`, `CEIL(2.1)` qui rend `0`, `EVERY` qui ne déclenche rien)
    est plus grave qu'une instruction refusée. Les sondes des deux lots sont écrites

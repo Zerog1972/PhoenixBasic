@@ -20,7 +20,7 @@
    (ce n'est pas le cas du poste de développement actuel) : la cible et le job CI
    `windows-asan` existent, mais **aucune sortie n'a encore été observée**. À rendre
    bloquant dès la première sortie propre.
-2. **Écarts de sémantique, dans l'ordre : D2 → D3 → D5 → D4 → D12 → D15 →
+2. **Écarts de sémantique, dans l'ordre : D5 → D4 → D12 → D15 →
    D8' (reste).**
    **Fait le 2026-10-23** (sondes basculées de `VAUX-FAUX` à `OK` avec le code) :
    **D10** (`CEIL`/`CINT`), **D13** (`KEY n,s$` charge le tampon au lieu de
@@ -50,16 +50,24 @@
    le retirer du README), et le solde de **D8'** : produit scalaire × matrice
    (`MAT a = 3 * a()`) et refus net des formes hors cahier (`MAT a = ABS(a())` met la
    matrice à zéro sans erreur). Les 14 formes du cahier 11.2 sont justes depuis ce
-   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`. Même règle hors
+   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`.
+   Quatrième passe : **D2 et D3 corrigés**, les enregistrements directs marchent
+   (`FIELD` multi-champs, `LSET`/`RSET` justifiés, `PUT#`/`GET#` sur le disque,
+   `RECORD #n,r`, numérotation 1-based). Cinq causes emboîtées, dont `OPEN "R"`
+   appuyé sur `r+b` — qui ne sait pas créer — pendant que le runtime jetait le code
+   d'erreur : `EXIST(f$)` valait `0` pendant ET après le programme. Et **une sixième
+   que j'avais écrite fausse** (un « dépassement de tas » sur le buffer FIELD) :
+   vérifiée en réinjectant la formule, aucun test ne rougeait — donc rien à réparer.
+   Le manuel ne décrit qu'une forme non couverte : `FIELD #n, num AT(pointeur)`. Même règle hors
    `MAT` : vérifier la **source de référence** avant d'ouvrir un défaut (manuel
    GFA-BASIC 3.5, référence citée dans `AGENTS.md`).
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les défauts **ouverts** (D2…D6, D7′, D8′ réduit, D12, D15 — **D1 retiré : double
+Les défauts **ouverts** (D4…D6, D7′, D8′ réduit, D12, D15 — **D1 retiré : double
 fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
-D14, D16, D17, D18, D19, D20 le 2026-10-23, les quatre premiers ouverts la veille par
-l'audit « README vs binaire ») sont
+D14, D16, D17, D18, D19, D20, puis D2 et D3 le 2026-10-23, les quatre premiers
+ouverts la veille par l'audit « README vs binaire ») sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
 sont au nombre de **125** (`make probe`, bloquante en CI) — dont deux en mode
