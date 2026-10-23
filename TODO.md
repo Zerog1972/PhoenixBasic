@@ -20,32 +20,35 @@
    (ce n'est pas le cas du poste de développement actuel) : la cible et le job CI
    `windows-asan` existent, mais **aucune sortie n'a encore été observée**. À rendre
    bloquant dès la première sortie propre.
-2. **Écarts de sémantique, dans l'ordre : D8' → D1 → D2 → D3 → D11 → D5 → D4 → D12 →
-   D15.**
+2. **Écarts de sémantique, dans l'ordre : D1 → D2 → D3 → D11 → D5 → D4 → D12 →
+   D15 → D8' (reste).**
    **Fait le 2026-10-23** (sondes basculées de `VAUX-FAUX` à `OK` avec le code) :
    **D10** (`CEIL`/`CINT`), **D13** (`KEY n,s$` charge le tampon au lieu de
    s'afficher), **D14** (stubs `SHEL_*` qui dépilent `argc`), **D16** (`ESC Y`
-   confinée à MiNT).
-   Restent, dans l'ordre : **D8'** — `MAT` rend des valeurs fausses (`b() + a()` → `5`
-   au lieu de `7`), deux causes isolées (opérande d'expression non relié au tableau,
-   `base` non hérité dans `mat_create_array()`) ; puis D1 `BGET/BPUT` (syntaxe GFA +
-   décalage d'octet), D2 `FIELD` multi-champs, D3 round-trip random I/O vide,
-   **D11** (`EVERY`/`AFTER` : timer armé, callback jamais enregistré, étiquette
-   écrasée à 0), D5 `RESUME` nu (boucle), D4 `MAT XCPY`/`MAT NEG`, D12 (handler
-   d'instruction `WAVE` — `BEEP` sans argument est conforme au cahier §8.18, ce n'est
-   pas un défaut), D15 (`PRINT USING "^^"`, ou le retirer du README), **D17**
-   (`MAT INPUT` remplit en ordre colonne alors que ses prompts sont en ordre ligne —
-   une matrice saisie ressort transposée) et **D18** (`PRINT #` écrit un élément par
-   ligne : `;` et `,` sont ignorés, donc un fichier produit ici n'est pas lisible par
-   un vrai GFA).
+   confinée à MiNT), **D17** (l'accès à indices et `MAT` ne désignaient pas la même
+   case d'un tableau 2D — vue transposée ; convention unique `mat_offset`), **D18**
+   (`PRINT #` : une ligne par instruction, `;` colle, `,` zone de 16), et trois
+   causes de **D8'** : aliasing de la cible (`MAT a = a()-b()` lisait des zeros),
+   base écrasée à 0 sous `OPTION BASE 1`, `MAT READ`/`MAT BASE` non câblés — plus
+   l'erreur 34 d'un `READ` trop long, rendue en `0` silencieux.
+   Restent, dans l'ordre : D1 `BGET/BPUT` (syntaxe GFA + décalage d'octet), D2 `FIELD`
+   multi-champs, D3 round-trip random I/O vide, **D11** (`EVERY`/`AFTER` : timer armé,
+   callback jamais enregistré, étiquette écrasée à 0), D5 `RESUME` nu (boucle),
+   D4 `MAT XCPY`/`MAT NEG`, D12 (handler d'instruction `WAVE` — `BEEP` sans argument
+   est conforme au cahier §8.18, ce n'est pas un défaut), D15 (`PRINT USING "^^"`, ou
+   le retirer du README), et le solde de **D8'** : produit scalaire × matrice
+   (`MAT a = 3 * a()`) et refus net des formes hors cahier (`MAT a = ABS(a())` met la
+   matrice à zéro sans erreur). Les 14 formes du cahier 11.2 sont justes depuis ce
+   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`.
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les défauts **ouverts** (D1…D6, D7′, D8′, D11, D12, D15, D17, D18) et les défauts
-**corrigés** (D7…D9 le 2026-10-19 ; D10, D13, D14, D16 le 2026-10-23, ouverts la
-veille par l'audit « README vs binaire ») sont détaillés, avec leur preuve d'exécution
-et leur cause, dans [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **118** (`make probe`, bloquante en CI) — dont deux en mode
+Les défauts **ouverts** (D1…D6, D7′, D8′ réduit, D11, D12, D15) et les défauts
+**corrigés** (D7…D9 le 2026-10-19 ; D10, D13, D14, D16, D17, D18 le 2026-10-23,
+les quatre premiers ouverts la veille par l'audit « README vs binaire ») sont
+détaillés, avec leur preuve d'exécution et leur cause, dans
+[`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
+sont au nombre de **125** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (548 tokens) bloque en

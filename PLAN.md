@@ -7,15 +7,21 @@
 >
 > Dernière vérification : **2026-10-23**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
 > Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 408 assertions
-> C + 32 programmes `.bas`), `make probe` (exit 0, **118 sondes**) et `make test-san`
+> C + 32 programmes `.bas`), `make probe` (exit 0, **125 sondes**) et `make test-san`
 > (exit 1 pour cause de `libasan` absente — c'est son comportement documenté).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
 > 19 sondes. Passe du 2026-10-23 : **D10, D13, D14 et D16 sont corrigés**, leurs sondes
 > basculées de `VAUX-FAUX` à `OK` dans le même commit que le code ; **`make lint`**
 > (`tools/check_keywords.py`) interdit désormais la classe de panne de D10 ; et la
 > sonde sait injecter stdin, ce qui prouve enfin `INPUT`, `LINE INPUT`, `INPUT #` et
-> `LINE INPUT #` — et fait tomber `MAT INPUT` : **D17** et **D18** sont ouverts, le
-> compteur passe de 15 à **13 défauts ouverts**. Restent du lot du 2026-10-22 :
+> `LINE INPUT #` — et fait tomber `MAT INPUT` : **D17** et **D18** sont ouverts.
+> Seconde passe du même jour : **D17 et D18 sont corrigés**, et **D17 avait été mal
+> décrit** — `MAT INPUT` n'y était pour rien, c'est l’accès scalaire et la vue `MAT`
+> qui ne désignaient pas la même case (`mat_offset`, `src/builtins/matrix.c`).
+> La même passe corrige trois causes de **D8'** (aliasing de la cible, base héritée,
+> `MAT READ` et `MAT BASE` qui n’étaient pas câblés) et rend l’erreur 34 à un `READ`
+> qui lisait au-delà des `DATA` au lieu de le dire.
+> Compteur : **11 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
 > **D11** (`EVERY`/`AFTER`), **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`).
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
 > réécriture (`922a9b3`, `ede7896`).
@@ -28,7 +34,7 @@
 
 ```
 mingw32-make test-all      →  exit 0   (408 assertions C exécutées + 32 programmes .bas)
-python tools/probe_features.py → exit 0   (118 sondes, 0 écart doc/binaire)
+python tools/probe_features.py → exit 0   (125 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -78,7 +84,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-10-23 : 118 sondes, 118 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-10-23 : 125 sondes, 125 cohérentes, 0 écart → exit 0**, et `make lint`
 (548 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -334,12 +340,44 @@ entre le programme GFA de l'utilisateur et son exécution.
 | **D5** | `RESUME` nu dans un handler non échappé : rejoue l'instruction fautive en boucle (puis `0xC0000005`) | `ON ERROR GOTO h : ERROR 7 : h: : RESUME` (sans `GOTO` d'échappement) | `OP_RESUME` (`vm_statement.c`) n'assainit ni `resume_ip` ni le re-trap ; pas de garde anti-récursion d'erreur. `RESUME NEXT` **fonctionne** (`tests/test_onerror.bas`) | Moyen |
 | **D6** | `W:`/`L:` non reconnus en argument de `OPEN`, et le typage `W:`/`L:` d'un paramètre n'a **aucun effet** (`W:incw(x)` avec `v = v + 1` laisse `x = 5`) | sonde `OPEN W:` ; C7 | Parser : modes d'accès absents ; call frames non typés | **Élevé** : E/S directes et passage typé |
 | **D7'** | `POLYLINE`/`POLYFILL`/`APOLY`/`CURVE` n'acceptent **que** la forme `n, pts&()` ; `POLYLINE 2, 10,10,20,20` n'est pas parsé | sonde `POLYLINE pts sur pile` | La forme « points sur la pile » n'est émise que par la traduction interne de `HLINE` | **Faible** : résidu de D7 ; la forme des programmes GFA courants fonctionne |
-| **D8'** | **`MAT` est loin d'être complet**, alors que ce document annonçait « fait : SET/CLR/ONE/CPY/…/PRINT ». Audit exécuté forme par forme le 2026-10-20 : **4 formes justes sur 16** (`SET`, `CPY`, `TRANS`, `PRINT`), **5 formes qui s'exécutent en rendant une valeur fausse** (`ADD`, `SUB`, `MUL`, `ABS`, `DET`), **7 formes refusées** (`CLR`, `ONE`, `CON`, `IDENTITY`, `NEG`, `3*a()`, `READ`) | 16 sondes `MAT` dans `tools/probe_features.py`, dont 9 avec valeur attendue | Table détaillée et cause identifiée : la section « **D8' en détail : `MAT` forme par forme** », plus bas dans ce document | **Élevé** : c'était le seul domaine « calcul matriciel » revendiqué à tort comme terminé |
+| **D8'** | **reste trois trous dans `MAT`**, après la correction du 2026-10-23 : `MAT XCPY(a(),…)` refuse (= **D4**), `MAT a = 3 * a()` (scalaire × matrice) refuse, et `MAT a = ABS(a())` — forme **hors cahier** — **met la matrice à zéro sans erreur** | sondes `MAT XCPY`, `MAT a = 3 * a()`, `MAT ABS (valeur)` | `XCPY` : pas de chemin AST→opcode ; `3 * a()` : le RHS part en `MAT_OP_SET` avec un scalaire évalué à 0 ; `ABS(a())` : `ABS` étant un mot-clé scalaire, la ligne devient `MAT a = ABS(a)` | **Moyen** : les 14 formes du cahier 11.2 sont justes (mesurées le 2026-10-23) ; ne restent que ces trois-là |
 | **D11** | `EVERY` / `AFTER` sont acceptés, le timer est armé, **le handler ne s'exécute jamais** — aucun son, aucun message, aucun code retour | `EVERY 2 GOSUB t` puis 2000 iterations (~85 ms, soit 17 fois l'intervalle demandé) : `t:` jamais entrée | `vm_statement.c:1196/1203` appelle `gfa_every(ticks, 0)` / `gfa_after(ticks, 0)` : **l'étiquette `GOSUB` n'est pas transmise** (0 en dur) et surtout **`gfa_events_register()` n'est appelée de nulle part**, donc `gfa_events_poll()` (`events.c:236`) trouve `callbacks[GFA_EVENT_EVERY] == NULL` et ne déclenche rien | **Élevé** : un programme piloté par le temps ne fait rien, et n'en dit rien. Ni test `.bas` ni sonde n'utilisait `EVERY`/`AFTER` avant cette passe |
 | **D12** | `WAVE 1,0,3,100,10,440` → **erreur de parse**, alors que le **cahier §8.18 le spécifie** : `WAVE canal, enveloppe, forme, periode, duree, freq` | sonde `WAVE instruction` | `TOK_WAVE` n'a **aucun handler d'instruction** dans `parser.c` : le cas de `vm_builtin.c` (6 paramètres dépilés) est inatteignable | Moyen : le README announce « BEEP, SOUND, WAVE » |
 | **D15** | `PRINT USING "##.^^"; 12345` rend **`12.^^`** (format exposant rendu littéralement) | sonde `D15` (attendu : une notation en `E+`) | le formateur gère `#`, `##.##`, `**`, `$$`, `+`, `-` mais **pas `^`** : le caractère traverse la mise en forme | Moyen : le README liste `^^^^` parmi les formats disponibles |
-| **D17** | **`MAT INPUT` remplit le tableau dans un ordre qui n'est pas celui de ses propres prompts** : sur `DIM m(1,1)`, les valeurs saisies sur les prompts `(1,1) (1,2) (2,1) (2,2)` — qui désignent `m(0,0) m(0,1) m(1,0) m(1,1)` — atterrissent en `m(0,0)=1, m(0,1)=3, m(1,0)=2, m(1,1)=4` | sonde `D17` (`MAT INPUT ordre`, stdin `1 2 3 4`, attendu `MI-OK`) | le remplissage suit l'ordre **colonne** alors que les prompts, `MAT CPY`, `MAT TRANS`, `MAT PRINT` et les accès à indices suivent l'ordre **ligne** | **Élevé** : une matrice saisie ressort transposée, sans aucun message |
-| **D18** | **`PRINT #` écrit un élément par ligne** au lieu d'une ligne par instruction : `PRINT #1, 42; "bonjour"` produit `42\nbonjour\n` (vérifié à l'`od`), donc `LINE INPUT #1, l$` ne relit que `42` | sonde `D18` (`PRINT # une ligne par élément`, attendu `Z=[42bonjour]`) | `;` et `,` sont ignorés dans `PRINT #` — même famille que « zones de `PRINT #` non respectées » (B-6), qui n'avait pas de sonde | **Moyen** : un fichier écrit ici est illisible par un vrai GFA, et réciproquement |
+
+### Corrigés le 2026-10-23 (seconde passe) — `MAT`, `PRINT #`, DATA
+
+Cinq corrections, **deux rectifications du présent document**, et **deux attentes de
+sonde fausses** reconnues ici. La leçon des deux dernières : une sonde écrit ce qu'elle
+attend, pas ce que fait la machine — quand elle échoue, la première hypothèse doit être
+la sienne, pas la culpabilité du code.
+
+| ID | Symptôme d'origine | Cause racine (constatée dans le code) | Correction | Régression |
+|----|--------------------|----------------------------------------|------------|------------|
+| **D17** | `a(0,0)=1 : a(0,1)=2 : a(1,0)=3 : a(1,1)=4` puis `MAT PRINT a()` affichait `1 3 / 2 4` | **Ce n'était pas `MAT INPUT`** (description d'ouverture, fausse). Le VM range les tableaux **premier indice le plus vite** (`OP_ARRAY_LOAD`, `runtime.c:478`), `mat_get`/`mat_set` les rangeaient **dernier indice le plus vite** : deux vues chacune cohérentes, mais transposees l'une de l'autre | `mat_offset()` unique, alignée sur la convention du VM. Le VM était le seul choix : il porte **tous** les acces (scalaire, QSORT, ARRAYFILL, DATA), `MAT` n'avait que ses deux fonctions comme porte d'entree | sonde `MAT PRINT vs acces indices` (memes cases, vues croisees) + `MAT INPUT ordre` |
+| **D8′(1)** | `MAT a = b() + a()` → `5` au lieu de `7` ; `a() - b()` → `-2` au lieu de `3` ; `b() * a()` → `0` au lieu de `12` | La cause annoncee (« le nom du second operande n'arrive pas au codegen ») etait **fausse** : `parse_mat` renseignait bien `node->cond` et le codegen le poussait. Le vrai mecanisme : `gfa_matrix_ensure` **realloue et remet a zero le bloc de la cible**, et la cible EST l'une des deux sources. Les valeurs lues apres l'appel etaient donc des zeros | `mat_result_new` / `mat_result_store` : le calcul se fait dans un tampon, l'ecriture apres. Un simple test `dst == a` n'aurait pas suffi (les dimensions peuvent aussi changer) | sondes `MAT ADD`, `MAT SUB`, `MAT MUL` (valeurs attendues) |
+| **D8′(2)** | Sous `OPTION BASE 1`, `MAT b() = a()` puis `PRINT b(2,2)` → erreur 16 | `gfa_matrix_ensure` ecrivait `base = 0` en dur dans une variable declaree en base 1 ; l'indice 2 tombait hors des bornes | la base de la variable est conservee, celle de la table (`OPTION BASE`, `MAT BASE`) s'applique aux creations | sonde `MAT sous OPTION BASE 1` (valeur attendue) |
+| **D8′(4)** | `MAT READ a` → **Runtime error 34** sur un programme qui vient de declarer ses `DATA` | deux tables DATA : READ lit `program->data_*` (relevee par `cg_collect_data`), `gfa_matrix_read_data` parcourait `rt->data_*`, **jamais remplie** | `MAT READ` lit la table du bytecode ; `CLEAR` remet desormais le bon curseur a zero | sonde `MAT READ (cahier)` |
+| **D8′(5)** | `MAT BASE = 1` → **Runtime error 15** | `MAT_OP_BASE` n'avait **aucun opcode** : il tombait dans le `else` du codegen et partait en `OP_MAT_CLR` sur une cible inconnue. Le noyau, lui, savait deja regler la base | opcode dedie `OP_MAT_BASE` (206) + valeur poussee sur la pile | sonde `MAT BASE = 1` |
+| **D18** | `PRINT #1, 42; "bonjour"` ecrivait `42\nbonjour\n` | le retour ligne etait **dans** `OP_PRINT_CHAN`, emis donc apres chaque element, et le codegen jetait les separateurs de `PRINT #` | `OP_PRINT_CHAN_NL` et `OP_PRINT_CHAN_ZONE` (204, 205), emis par le codegen comme pour la console : une ligne par instruction, `;` colle (d'une instruction a l'autre), `,` zone de 16 colonnes | trois sondes `D18`, verifiees a la **relecture** (`LINE INPUT #`), pas a l'emission |
+| *(sans ID)* | `DATA 1 : READ x : READ y` rendait `y = 0` en silence | `vm_exec_builtin` rendait `VM_ADV` dans **tous** les cas : l'erreur 34 etait enregistrree puis l'execution reprenait, et la reparation de pile fabriquait le 0 | erreur GFA 34 legee, arret par valeur de retour negative ; `ON ERROR` la capture (`ERR` → 34) | sonde `READ au-dela de DATA` |
+
+**Ce que la sonde a faussement annonce, et qui est retire.** Trois affirmations de
+cette table ou de la precedente ne résistaient pas à la relecture du cahier :
+
+- `MAT MUL` : la sonde attendait `6666` (produit **element par element**). `MAT a = b()*a()`
+  est une **multiplication matricielle** (cahier 11.2) : avec `a = 2` partout et
+  `b = 3` partout, chaque case vaut `3*2 + 3*2 = 12`. **Le rendu `12` etait donc le bon**
+  depuis le debut ; c'est l'attente qui est corrigee.
+- `MAT DET` : la forme mesuree etait `PRINT DET(a())`, qui rend `0`. Ce n'est **pas**
+  une ecriture GFA — le cahier (ligne 774) definit `MAT DET(a)`, et cette forme rend
+  bien `-2` ; `MAT RANG` rend `2`, `MAT NORM` rend `√30`. La « cause n° 3 de D8' »
+  (DET en expression) est donc **retiree**. Le `0` observe est celui de n'importe quel
+  nom inconnu — comportement general, pas un defaut de `MAT`.
+- `MAT a = CLR` / `= ONE` etaient sondes sous une forme qui n'existe pas : le cahier
+  definit `MAT CLR a` et `MAT ONE a` (§11.2), et **ces formes fonctionnent**
+  (`CLR` → zeros, `ONE` → identite `1 0 / 0 1`, verifie). Les formes `CON`, `IDENTITY`,
+  `NEG` ne sont pas dans le cahier : elles relevent du meme piedge que `ABS` ci-dessus.
 
 ### D8' en détail : `MAT` forme par forme
 
@@ -364,9 +402,17 @@ case. La colonne « attendu » est celle du vrai GFA 3.5, pas une cible maison.
 | `MAT a = 3 * a()` | Runtime error 16 | `6 6 6 6` | ❌ refusé |
 | `MAT READ a()` | Runtime error 34 | lit DATA | ❌ refusé |
 
-**Cause mesurée — deux défauts distincts.**
+> **Cette analyse a été corrigée le 2026-10-23.** Elle est conservée parce qu'elle
+> est l'état d'un audit, et parce que deux de ses trois conclusions étaient fausses.
+> Les causes réelles et les correctifs sont dans la section
+> « Corrigés le 2026-10-23 (seconde passe) » ci-dessus ; les formes mesurées ici
+> n'étaient pas toutes celles du cahier (`MAT a = CLR` n'existe pas, le cahier définit
+> `MAT CLR a` — qui, lui, fonctionne).
 
-1. **Le second opérande des expressions n'arrive pas à l'opération.** `b() + a()`
+**Cause mesurée le 2026-10-20 — deux défauts distincts.**
+
+1. **[REPRIS] « Le second opérande des expressions n'arrive pas à l'opération. »
+   **`b() + a()`
    rend `b()` (5), `a() - b()` rend `-b()` (−2), `b() * a()` et `ABS(a())` rendent `0` :
    quatre valeurs fausses, un seul pattern, celui d'un opérande lu dans une matrice
    vide. Le contrat du VM est pourtant explicite : pour `OP_MAT_ADD`/`SUB`/`MUL`
@@ -376,18 +422,29 @@ case. La colonne « attendu » est celle du vrai GFA 3.5, pas une cible maison.
    l'opération porte sur une matrice de zéros — sans erreur.
    Ce n'est **pas** l'arithmétique qui est fausse : `matrix.c:175` calcule bien
    `mat_get(a,…) + mat_get(b,…)`. Et `CPY`/`TRANS`, qui ne composent pas deux
-   opérandes, fonctionnent. Le point à instruire est donc le **câblage émis par
+   opérandes, fonctionnent. Le point à instruire était donc le **câblage émis par
    codegen** (`src/codegen/codegen.c:1108-1117`), pas `matrix.c`.
-2. **Toute matrice créée par `MAT` est en base 0** (`src/builtins/matrix.c:90`,
-   `v->value.arr.base = 0`), alors que la variable `DIM`ée peut être en
-   `OPTION BASE 1`. Une forme qui recrée le tableau de résultat (`CPY`, `TRANS`, les
-   expressions) écrit donc dans un tableau dont les bornes ne correspondent plus à la
-   déclaration — d'où l'erreur 16 de la sonde « MAT sous OPTION BASE 1 », et le
-   `3 * a()` refusé.
-3. **`DET` est un défaut distinct** : appelé en expression (`PRINT DET(a())`), il ne
-   rend pas le déterminant de `1,2 / 3,4` (qui vaut `-2`) mais `0`. Il passe par le
-   chemin « scalaire » (`x = MAT DET(a)`, `codegen.c:1241`), donc ni l'une ni l'autre
-   des deux causes précédentes : à instruire à part.
+
+   *C'était faux.* Le câblage était bon : `parse_mat` renseigne `node->cond` et le
+   codegen pousse bien le nom. L'observation était juste (`b() + a()` rend `b()`),
+   l'interprétation non : la cible étant realouee et remise a zero par
+   `gfa_matrix_ensure` **avant** la lecture des sources, toute forme qui a la cible
+   pour l'une des sources lisait des zeros. D'ou le `-2` de `a() - b()` (0 − 2), qui
+   ne s'expliquait pas par un operande manquant mais parfaitement par un aliasing.
+2. **[CONFIRMEE puis corrigee] Toute matrice créée par `MAT` est en base 0**
+   (`v->value.arr.base = 0` dans `gfa_matrix_ensure`), alors que la variable `DIM`ée
+   peut être en `OPTION BASE 1`. Une forme qui recrée le tableau de résultat (`CPY`,
+   `TRANS`, les expressions) écrit donc dans un tableau dont les bornes ne
+   correspondent plus à la déclaration — d'où l'erreur 16 de la sonde « MAT sous
+   OPTION BASE 1 ». En revanche le `3 * a()` refusé n'a **rien à voir avec la base** :
+   son RHS part en `MAT_OP_SET` avec un scalaire évalué à 0, et c'est le trou qui
+   reste ouvert dans D8'.
+3. **[RETIRE] « `DET` est un défaut distinct. »** La mesure utilisait
+   `PRINT DET(a())`, qui rend `0`. Cette écriture n'est pas du GFA : le cahier
+   (ligne 774) définit `MAT DET(a)`, et cette forme rend bien `-2` (sonde
+   `MAT DET (valeur)`). `DET` nu n'est pas dans la table des mots-clés, donc il rend
+   `0` comme n'importe quelle variable inconnue — comportement général du langage,
+   pas un défaut de `MAT`. `MAT RANG` et `MAT NORM` sont justes eux aussi.
 
 **Ce que la correction D8 a changé (et ce qu'elle n'a pas cassé).** Comparaison
 exécutée le 2026-10-20 entre le binaire construit sur `5b1f4f6` (avant D8) et celui
@@ -404,12 +461,21 @@ refus visible. Un programme qui lisait la mémoire voisine ne rendait pas un ré
 correct, il rendait un résultat aléatoire. Cette table est ici pour que personne ne
 rejoue la correction des tableaux en croyant réparer `MAT`.
 
-**Ordre de réparation proposé** : câbler le nom du second opérande dans codegen (fait
-basculer `ADD`, `SUB`, `MUL`, `ABS` d'un coup) → faire hériter `base` du tableau source
-à la création de matrice → setteurs `CLR`/`ONE`/`CON`/`IDENTITY` → `DET` → `READ`.
-Les sondes correspondantes passent alors de `VAUX-FAUX` / `DOIT-ECHOUER` à `OK` :
-**la sonde refuse l'écart dans les deux sens**, une forme réparée et non documentée
-fait échouer `make probe` exactement comme une forme cassée annoncée faite.
+**Ce qui reste à réparer dans `MAT`, dans l'ordre** (les trois causes ci-dessus ont
+été traitées le 2026-10-23, voir la section « seconde passe ») :
+
+1. `MAT a = 3 * a()` — le produit d'une matrice par un scalaire, qui part aujourd'hui
+   en `MAT_OP_SET` avec un scalaire valu 0 ;
+2. `MAT XCPY(a(), …)` — défaut **D4**, mots-clés lexiqués mais sans chemin AST→opcode ;
+3. les formes **hors cahier** `ABS`/`NEG`/`CON`/`IDENTITY`, qui ne méritent pas d'être
+   implémentées mais méritent un refus : `MAT a = ABS(a())` met la matrice à zéro sans
+   erreur, parce que `ABS` est un mot-clé scalaire et que la ligne se lit
+   `MAT a = ABS(a)`.
+
+Une re-audit complet des formes du cahier a été joué le 2026-10-23 : **les 14 formes
+spécifiées sont justes** (`SET`, `CLR`, `ONE`, `CPY`, `ADD`, `SUB`, `MUL`, `TRANS`,
+`INV`, `DET`, `QDET`, `RANG`, `NORM`, `PRINT`) — à vérifier avant d'ouvrir un nouveau
+défaut `MAT`, la moitié de ceux qui l'ont été venaient d'une écriture hors spec.
 
 ### D10 → D16 en détail : l'audit « README vs binaire » du 2026-10-22, corrigé le 2026-10-23
 
@@ -503,7 +569,7 @@ sonde déjà en échec n'est pas doublement marquée.
 | Fichier | À faire | C |
 |---|---|---|
 | `src/runtime/vm_statement.c` | garde `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) | AES/VDI |
-| `src/io/files.c` + `src/runtime/vm_statement.c` | alignement `BGET`/`BPUT` (**D1**), buffer champs random I/O (**D3**), `;`/`,` de `PRINT #` : une ligne par instruction au lieu d'un élément par ligne (**D18**) | — |
+| `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) | alignement `BGET`/`BPUT` (**D1**), buffer champs random I/O (**D3**) |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
 | `src/parser/parser.c` | syntaxe GFA `BGET #n, var` (**D1**), `FIELD` multi-champs (**D2**), `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
@@ -513,7 +579,7 @@ sonde déjà en échec n'est pas doublement marquée.
 | formatage `PRINT` (`vm_statement.c`, `tests/test_print.c`) | format `^` (exposant) de `PRINT USING` (**D15**) | — |
 | `src/graphics/gfx.c/h` | `gfx_boundary` (B-4), capture/restaure pour `BITBLT` (B-1) | backend VDI |
 | `tools/probe_features.py` | sondes B-1…B-5 ; une sonde `MAT` pour `INV`/`RANG`/`NORM`/`INPUT` | AES/VDI sémantiques |
-| `src/builtins/matrix.c` | faire hériter `base` du tableau source à la création de matrice (`matrix.c:90`, **D8'**), instruire `DET`, remplir `MAT INPUT` en ordre **ligne** et non colonne (**D17**) | setteurs `CLR`/`ONE`/`CON` |
+| `src/builtins/matrix.c` | ✅ fait le 2026-10-23 : `mat_offset` unique aligné sur le VM (**D17**), tampon de calcul anti-aliasing (`mat_result_new`/`_store`, **D8'**), base héritée au lieu de 0 en dur (**D8'**), `MAT READ` sur la table DATA du bytecode | produit scalaire × matrice, `INV`/`RANG`/`NORM` au-dela de 32x32 |
 | `tests/` | `test_gfxadv.bas`, `test_mat.bas` (valeurs) | `test_random.bas`, `test_aes.bas` |
 
 **Déjà faits le 2026-10-19** (ne pas refaire) : `src/runtime/runtime.c`
@@ -533,7 +599,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **118 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **125 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |

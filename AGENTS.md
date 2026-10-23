@@ -30,6 +30,17 @@ build/  (objets .o, dépendances .d)
 tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```
 
+> ⚠️ **Convention de stockage des tableaux — à connaître avant toute retouche sur
+> `MAT` ou sur l’accès à indices.** Le VM (`OP_ARRAY_LOAD`/`OP_ARRAY_STORE`,
+> `src/runtime/runtime.c`) range le **premier indice le plus vite** ; `mat_offset()`
+> de `src/builtins/matrix.c` doit employer **la même** convention. Elles divergeaient
+> (dernier indice le plus vite côté `MAT`) : chaque vue était cohérente avec elle-
+> même, et un programme qui écrivait `a(0,1)=2` puis faisait `MAT PRINT a()` lisait la
+> **transposée** de ce qu’il avait écrit, sans un message — défaut **D17**, corrigé le
+> 2026-10-23. Leçon générale : quand deux couches affichent le même tableau, la sonde
+> doit **franchir les deux vues sur la même case** ; aucune des deux ne peut
+> autodetecter un désaccord d’ordre.
+
 > ⚠️ Un mot-clé **absent de la table de `keywords.c`** n'est jamais lexé : le `case`
 > correspondant du parser et du runtime devient du **code mort** et l'expression rend
 > `0` sans erreur (`{"CEIL", TOK_CEIL_TOK}` a manqué pendant des mois — défaut
@@ -85,7 +96,7 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py — 118 sondes
+make probe        # ou : python tools/probe_features.py — 125 sondes
 make probe-md     # tableau Markdown pour PLAN.md
 make lint         # ou : python tools/check_keywords.py — 548 tokens (classe D10)
 

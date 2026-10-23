@@ -212,12 +212,18 @@ mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libub
 
 En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
 `ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **13 défauts ouverts** — dont
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **11 défauts ouverts** — dont
 plusieurs **écarts silencieux** entre ce que promet un programme GFA et ce qu'exécute
-l'interpréteur (`MAT` D8′, son ordre de saisie D17, `EVERY`/`AFTER` D11,
-`PRINT USING "^^"` D15, `PRINT #` D18). Quatre écarts de ce genre ont été **corrigés
-le 2026-10-23** (`CEIL`/`CINT` D10, `KEY n,s$` D13, `SHEL_*(…)` D14, `PRINT AT` D16)
-— table, causes et preuves dans `PLAN.md`.
+l'interpréteur (`MAT` D8′, `EVERY`/`AFTER` D11, `PRINT USING "^^"` D15).
+
+Six écarts de ce genre ont été **corrigés le 2026-10-23** : `CEIL`/`CINT` (D10),
+`KEY n,s$` (D13), `SHEL_*(…)` (D14), `PRINT AT` (D16), l'**accord entre l'accès à
+indices et les opérations `MAT` sur un tableau 2D** (D17 — un programme qui écrit
+`a(0,1)=2` et fait `MAT PRINT a()` lisait la transposée) et `PRINT #` (D18 — une ligne
+par instruction, `;` colle, `,` zone de 16). S'y ajoutent trois trous de câblage dans
+`MAT` (`MAT READ` qui ne trouvait jamais les `DATA`, `MAT BASE = n` compilé en `MAT CLR`)
+et une erreur 34 qu'un `READ` trop long rendait en un `0` silencieux. Table, causes et
+preuves dans `PLAN.md`.
 
 ## Limitations
 
@@ -240,8 +246,6 @@ le 2026-10-23** (`CEIL`/`CINT` D10, `KEY n,s$` D13, `SHEL_*(…)` D14, `PRINT AT
 | `FIELD` | **Un seul champ** par instruction : `FIELD #1, 4 AS A$` passe, `FIELD #1, 4 AS A$, 4 AS B$` est rejeté ; l'aller-retour `PUT#`/`GET#` ne restaure pas les variables. `LSET`/`RSET` = simple affectation (pas de padding). Voir PLAN.md **D2/D3** |
 | `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. Depuis le 2026-10-23 ces stubs **dépilent leurs arguments** : `SHEL_FIND` rend 1 avec ou sans argument |
 | `EVERY` / `AFTER` | Syntaxe acceptée, timer armé, **le handler n'est jamais appelé** (aucun callback enregistré auprès de `gfa_events_poll()`, et l'étiquette `GOSUB` est perdue). Aucun son ni message. Voir PLAN.md **D11** |
-| `MAT INPUT` | **Remplit le tableau en ordre colonne alors que ses propres prompts sont en ordre ligne** : sur `DIM m(1,1)`, la valeur saisie sur le prompt `(1,2)` atterrit en `m(1,0)` — une matrice saisie ressort transposée, sans message. `MAT CPY`, `MAT TRANS`, `MAT PRINT` et les accès à indices sont d'accord entre eux, c'est bien `MAT INPUT` qui détonne. Voir PLAN.md **D17** |
-| `PRINT #` | **Écrit un élément par ligne** au lieu d'une ligne par instruction : `PRINT #1, 42; "bonjour"` produit `42\nbonjour\n`, donc `LINE INPUT #1, l$` ne relit que `42`. `;` et `,` sont ignorés (même famille que les zones de `PRINT USING #` non respectées) ; le round-trip avec `INPUT #` fonctionne puisqu'il lit un élément par ligne. Un fichier écrit ici n'est donc pas lisible par un vrai GFA. Voir PLAN.md **D18** |
 | `WAVE` | Rejeté en parse alors que le cahier §8.18 le spécifie (`WAVE canal, enveloppe, forme, periode, duree, freq`) : le runtime sait le faire, le parser n'a pas d'instruction `WAVE`. `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument. Voir PLAN.md **D12** |
 | `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |
 | `PRINT USING "^^"` | Le format exposant est rendu **littéralement** : `PRINT USING "##.^^"; 12345` → `12.^^` (attendu : une notation en `E+`). Les autres formats annoncés fonctionnent. Voir PLAN.md **D15** |
