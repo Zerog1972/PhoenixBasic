@@ -39,7 +39,7 @@ import tempfile
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
 # (nom, groupe, lignes, attendu_dans_la_sortie_ou_None, statut_documente,
-#  [emission_interdite])
+#  [emission_interdite], [entree_std])
 # statut_documente = ce que PLAN.md/README pretendent : OK / PARTIEL / STUB /
 # MANquant / VAUX-FAUX / DOIT-ECHOUER / CRASH
 # emission_interdite (facultatif) : sous-chaine qui ne doit PAS paraitre a la
@@ -222,10 +222,10 @@ PROBES = [
                                   "END"], None, "MANquant"),
     # ---------------- C6 shell ----------------------------------------
     ("SHEL_ENVRN", "C6", ['PRINT SHEL_ENVRN("PATH")', "END"], None, "OK"),
-    ("SHEL_READ", "C6", ['PRINT SHEL_READ("a$", "b$")', "END"], None, "STUB"),
-    ("SHEL_WRITE", "C6", ['PRINT SHEL_WRITE(0,0,0,"c$","t$")', "END"], None,
+    ("SHEL_READ", "C6", ['PRINT "SR="; SHEL_READ("a$", "b$")', "END"], "SR=0",
      "STUB"),
-    ("SHEL_FIND", "C6", ["PRINT SHEL_FIND(0)", "END"], None, "STUB"),
+    ("SHEL_WRITE", "C6", ['PRINT "SW="; SHEL_WRITE(0,0,0,"c$","t$")', "END"],
+     "SW=0", "STUB"),
     ("MERGE", "C6", ['MERGE "zz_absent.bas"', 'PRINT "MERGE-DONE"', "END"], None,
      "STUB"),
     ("SYSTEM", "C6", ['SYSTEM "echo SYS-OK"', "END"], None, "OK"),
@@ -285,25 +285,25 @@ PROBES = [
     ("ON ERROR sans echappement (D5)", "D5", ["ON ERROR GOTO h", "ERROR 7",
                                               "h:", "RESUME", "END"], None,
      "CRASH"),
-    # =============== D10 : mathematiques silencieusement fausses =======
-    # Ces deux-la sont revendiquees par le README (« Mathematiques : … CEIL,
-    # CINT ») et par PLAN.md (« ✅ Maths »), et ne levent AUCUNE erreur.
-    # CEIL : aucune entree {"CEIL", TOK_CEIL_TOK} dans la table du lexer
-    # (keywords.c a bien {"TRUNC", …} mais pas CEIL, qui n'existe que dans la
-    # liste de noms keywords.c:684). Le mot est lexé comme un identifiant : le
-    # cas TOK_CEIL_TOK de parser.c:3493 et de vm_builtin.c:103 est inatteignable
-    # et l'expression rend 0.
-    # CINT : lexée (keywords.c:76) et parsée (parser.c:3461), mais aucun cas
-    # dans vm_builtin.c ; gfa_cint() (gfamath.c:358) n'est appelée de nulle part,
-    # la valeur traverse donc l'appel intacte.
-    # Le marqueur est emis par une comparaison DANS le programme .bas : une
+    # =============== D10 : mathematiques (CORRIGE le 2026-10-23) =======
+    # Ces deux-la etaient revendiquees par le README (« Mathematiques : … CEIL,
+    # CINT ») et rendaient une valeur fausse SANS la moindre erreur.
+    # CEIL : aucune entree {"CEIL", TOK_CEIL_TOK} dans la table du lexer — le mot
+    # etait lexé comme un identifiant, donc les case TOK_CEIL_TOK du parser et de
+    # la VM etaient inatteignables et l'expression rendait 0.
+    # CINT : lexée et parsée, mais aucun cas dans vm_builtin.c : gfa_cint()
+    # (gfamath.c) n'etait appelee de nulle part et la valeur traversait l'appel.
+    # Le marqueur reste emis par une comparaison DANS le programme .bas : une
     # attente de sous-chaine ne distinguerait pas « CI=7 » de « CI=7.9 ».
+    # Ces deux sondes sont la pour rester : elles rendront ECART si l'une des deux
+    # recables saute, et le lint tools/check_keywords.py interdit desormais
+    # n'importe quel nouveau TOK_ non mappe (même famille de panne).
     ("CEIL(2.1) = 3", "D10", ["v = CEIL(2.1)", 'IF v = 3 THEN PRINT "CE-OK"',
                               'IF v <> 3 THEN PRINT "CE-FAUX=";v', "END"],
-     "CE-OK", "VAUX-FAUX"),
+     "CE-OK", "OK"),
     ("CINT(7.9) = 7", "D10", ["v = CINT(7.9)", 'IF v = 7 THEN PRINT "CI-OK"',
                               'IF v <> 7 THEN PRINT "CI-FAUX=";v', "END"],
-     "CI-OK", "VAUX-FAUX"),
+     "CI-OK", "OK"),
     # =============== D11 : EVERY / AFTER jamais declenches =============
     # EVERY/AFTER arment le timer (vm_statement.c:1196/1203 ->
     # gfa_every(ticks, 0)) mais gfa_events_register() n'est appelee de nulle
@@ -348,8 +348,14 @@ PROBES = [
     ("CONOUTI(n) en fonction", "D13", ['PRINT "C="; CONOUTI(65)',
                                        'PRINT "CO2-DONE"', "END"], "CO2-DONE",
      "MANquant"),
-    ("KEY n,s$ sans echo", "D13", ['KEY 1,"abc"', 'PRINT "KEY-DONE"', "END"],
-     "KEY-DONE", "VAUX-FAUX", "abc"),
+    # D13 CORRIGE le 2026-10-23 : KEY verse desormais la chaine dans le tampon
+    # clavier emule (celui de KEYPRESS/KEYGET, runtime.h keybuf[32]) au lieu de
+    # l'ecrire a l'ecran. La sonde controle les deux faces : la valeur est LA
+    # (KEYGET rend le code ASCII) et le texte n'y est PAS (emission interdite).
+    ("KEY n,s$ charge le buffer", "D13", ['KEY 1,"AB"',
+                                          'IF KEYGET = 65 THEN PRINT "KEY-OK"',
+                                          'IF KEYGET = 66 THEN PRINT "KEY2-OK"',
+                                          "END"], "KEY-OK", "OK", "AB"),
     ("KEY(n) en fonction", "D13", ['PRINT "K="; KEY(0)', 'PRINT "K-DONE"',
                                    "END"], "K-DONE", "MANquant"),
     ("ON KEY GOSUB (stub)", "D13", ["ON KEY GOSUB h", 'PRINT "ONKEY-DONE"',
@@ -358,8 +364,59 @@ PROBES = [
     ("ON KEY(n) GOSUB", "D13", ["ON KEY(1) GOSUB h", 'PRINT "ONKEYN-DONE"',
                                 "GOTO f", "h:", "RETURN", "f:", "END"],
      "ONKEYN-DONE", "MANquant"),
-    # CONIN N'EST PAS SONDABLE : il lit un caractere console et bloquerait
-    # jusqu'au timeout. Documente dans PLAN.md comme limite de la sonde.
+    # CONIN N'EST PAS SONDABLE : il passe par os_con_input_key() (clavier
+    # console), pas par stdin — avec stdin injecte il rend 0 sans attendre, ce
+    # qui ne prouverait rien. Documente dans PLAN.md comme limite de la sonde.
+    # =============== E/E console et fichier (entree_std) ==================
+    # Ces sondes-ci injectent l'entree standard (7e element du tuple) : c'est ce
+    # qui a manque pour annoncer INPUT, LINE INPUT, INPUT # et LINE INPUT #
+    # « implementes » sur la seule foi de la revue de code.
+    ("INPUT console", "IO-stdin", ['INPUT "N=";n', 'PRINT "IN=";n', "END"],
+     "IN=7", "OK", None, "7\n"),
+    ("LINE INPUT console", "IO-stdin", ['LINE INPUT t$', 'PRINT "LI=[";t$;"]"',
+                                        "END"], "LI=[bonjour]", "OK", None,
+     "bonjour\n"),
+    # Attention : `PRINT #1, 42; "x"` écrit UN ELEMENT PAR LIGNE (verifie a
+    # l'od : « 42\nx\n ») — c'est la famille « zones de PRINT # non respectees »
+    # deja ouverte dans PLAN.md, pas un defaut de INPUT. La sonde ecrit donc un
+    # element par PRINT #, ce qui est le deplacement reel du round-trip.
+    ("INPUT # numerique", "IO-stdin", ['OPEN "O", #1, "p.tmp"', "PRINT #1, 42",
+                                       "CLOSE #1", 'OPEN "I", #1, "p.tmp"',
+                                       "INPUT #1, x", "CLOSE #1",
+                                       'PRINT "FI=";x', 'KILL "p.tmp"', "END"],
+     "FI=42", "OK"),
+    # LINE INPUT # doit lire la ligne BRUTE, virgules comprises (verifie sur un
+    # fichier ecrit a la main : « une ligne, avec virgules » -> ligne entiere).
+    ("LINE INPUT # ligne brute", "IO-stdin", ['OPEN "O", #1, "q.tmp"',
+                                              'PRINT #1, "salut, les amis"',
+                                              "CLOSE #1", 'OPEN "I", #1, "q.tmp"',
+                                              "LINE INPUT #1, l$", "CLOSE #1",
+                                              'IF l$ = "salut, les amis" THEN PRINT "LQ-OK"',
+                                              'KILL "q.tmp"', "END"],
+     "LQ-OK", "OK"),
+    # D18 : `PRINT #` ne respecte ni `;` ni `,` : chaque element part a la ligne.
+    # Un fichier GFA ecrit par `PRINT #1, 42; "bonjour"` tient sur UNE ligne
+    # (« 42bonjour ») ; ici `od` montre « 42\nbonjour\n ». La consequence est
+    # visible du premier coup : LINE INPUT # ne relit que « 42 ». C'est la famille
+    # deja ouverte « zones de PRINT # non respectees » (B-6), mais elle n'avait
+    # pas de sonde : elle en a une, et elle est marquee fausse.
+    ("PRINT # une ligne par element", "D18", ['OPEN "O", #1, "z.tmp"',
+                                              'PRINT #1, 42; "bonjour"',
+                                              "CLOSE #1", 'OPEN "I", #1, "z.tmp"',
+                                              "LINE INPUT #1, l$", "CLOSE #1",
+                                              'PRINT "Z=[";l$;"]"', 'KILL "z.tmp"',
+                                              "END"], "Z=[42bonjour]",
+     "VAUX-FAUX"),
+    # D17 : MAT INPUT remplit le tableau dans un ordre qui n'est pas celui de
+    # ses propres prompts. Les prompts affiches (1,1) (1,2) (2,1) (2,2)
+    # designent a(0,0) a(0,1) a(1,0) a(1,1) : la valeur saisie sur le prompt
+    # « (1,2) » atterrit pourtant en a(1,0). Le reste de MAT (CPY, TRANS,
+    # PRINT, accès indices) est lineaire, lui.
+    ("MAT INPUT ordre", "D17", ["DIM m(1,1)", "MAT INPUT m()",
+                                'IF m(0,1) = 2 THEN PRINT "MI-OK"',
+                                'IF m(0,1) <> 2 THEN PRINT "MI-FAUX=";m(0,1)',
+                                "END"], "MI-OK", "VAUX-FAUX", None,
+     "1\n2\n3\n4\n"),
     # =============== D14 : stubs qui ne depilent pas leurs arguments ===
     # vm_builtin.c:1926 : case TOK_SHEL_FIND -> push 1 sans depiler l'argument.
     # Appele nu il rend donc 1 (conforme a la doc), appele avec un argument la
@@ -367,9 +424,13 @@ PROBES = [
     # Pareil pour SHEL_READ/WRITE/GET/PUT (vm_builtin.c:1928-1933). Le
     # desequilibre de pile est plus grave que la valeur : il decale toute
     # l'evaluation de l'expression qui contient l'appel.
+    # D14 CORRIGE le 2026-10-23 : les stubs SHEL_* depilent leurs arguments. Les
+    # DEUX formes sont gardees parce que c'est l'ecart entre elles qui etait le
+    # defaut (SHEL_FIND → 1, SHEL_FIND(0) → 0) : une seule des deux ne prouverait
+    # rien. Les marqueurs « SR= »/« SW= » sont la parce qu'une attente du seul
+    # caractere « 0 » se serait satisfaite de n'importe quel chiffre de la ligne.
     ("SHEL_FIND nu", "D14", ['PRINT "SF="; SHEL_FIND', "END"], "SF=1", "STUB"),
-    ("SHEL_FIND(0)", "D14", ['PRINT "SF="; SHEL_FIND(0)', "END"], "SF=1",
-     "VAUX-FAUX"),
+    ("SHEL_FIND(0)", "D14", ['PRINT "SF="; SHEL_FIND(0)', "END"], "SF=1", "STUB"),
     # Valeur epinglee du stub FORM_ALERT : le README pretendait « retournent 0 »,
     # il retourne 1 (vm_builtin.c:653). L'affectation avant PRINT evite que le
     # message [ALERT] emis pendant l'evaluation casse la sous-chaine attendue.
@@ -389,8 +450,11 @@ PROBES = [
     # octets de parametre qui suivent, d'ou « Y#" » devant le Z. Le VT-52 est le
     # protocole natif de l'Atari : la correction est a circonscrire a
     # GFA_TARGET_MINT, pas a supprimer.
+    # D16 CORRIGE le 2026-10-23 : la sequence VT-52 n'est plus emise que sous
+    # GFA_TARGET_MINT (elle est le protocole natif de l'Atari, etait systematique
+    # ici et affichait « Y#" » devant le texte sur tout terminal ANSI).
     ("PRINT AT sans parasite", "D16", ['PRINT AT(3,4);"Z"', 'PRINT "AT-OK"',
-                                       "END"], "AT-OK", "VAUX-FAUX", "\x1bY"),
+                                       "END"], "AT-OK", "OK", "\x1bY"),
 ]
 
 # Codes retour de l'hote qui signalent un accident, pas une erreur GFA.
@@ -445,12 +509,14 @@ def coherent(claim, status):
 def run(exe, probe, workdir):
     name, _group, lines, expect, _claim = probe[:5]
     forbid = probe[5] if len(probe) > 5 else None
+    stdin_text = probe[6] if len(probe) > 6 else None
     path = os.path.join(workdir, "probe.bas")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
     try:
         proc = subprocess.run([exe, path], capture_output=True, text=True,
-                              timeout=15, errors="replace", cwd=workdir)
+                              timeout=15, errors="replace", cwd=workdir,
+                              input=stdin_text)
     except subprocess.TimeoutExpired:
         return "TIMEOUT", ""
     out = ANSI_RE.sub("", (proc.stdout or "") + (proc.stderr or ""))

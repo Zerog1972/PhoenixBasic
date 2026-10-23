@@ -86,7 +86,15 @@ jobs:
       # contredit, ou des qu'une fonction annoncee execute ne s'execute plus.
       # Sans cette etape, la documentation a vecoute un mois en annoncant
       # « POLYLINE : fait » alors qu'elle plantait par une erreur de segmentation.
-      - name: Sonde documentation vs executable (113 sondes)
+      # Lint de la classe D10 : un TOK_* cable dans parser.c ou vm_builtin.c sans
+      # entree dans keywords.c est du code mort qui rend 0 silencieusement. C'est
+      # comme ca que CEIL a vecu « implemente » pendant des mois. Bloquant.
+      - name: Lint des tables de mots-cles (classe D10)
+        run: |
+          export PATH="/ucrt64/bin:$PATH"
+          make lint
+
+      - name: Sonde documentation vs executable (118 sondes)
         run: |
           export PATH=/mingw64/bin:$PATH
           make probe

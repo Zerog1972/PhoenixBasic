@@ -85,7 +85,7 @@ else
   APPCMD = $(subst /,\,$(APP))
 endif
 
-.PHONY: all app runtime test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas test-all test-san probe probe-md clean distclean
+.PHONY: all app runtime lint test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas test-all test-san probe probe-md clean distclean
 
 all: app
 	@echo "=========================================="
@@ -151,8 +151,21 @@ test-fatal: $(APP) $(TESTDIR)/test_fatal.c $(TESTDIR)/fatal_stop.bas
 	$(CC) $(CFLAGS) -o $(BUILDDIR)/test_fatal$(EXE) $(TESTDIR)/test_fatal.c
 	@$(BUILDDIR)/test_fatal$(EXE) $(APPCMD) $(TESTDIR)/fatal_stop.bas $(TESTDIR)/test_if.bas
 
-test-all: test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas
+test-all: lint test-os test-rt test-lexer test-parser test-tos-gfx test-print test-fatal test-bas
 	@echo "=== All tests done ==="
+
+# Lint « token cablé mais jamais lexé » : la classe exacte du defaut D10
+# (CEIL avait un case dans le parser ET dans la VM, mais aucune entree dans la
+# table de src/lexer/keywords.c : le mot etait lexé comme identifiant et rendait
+# 0 sans erreur). Un case mort coute une ligne a ecrire, une fausse valeur
+# silencieuse coute des mois : la regle est donc mecanique et bloquante.
+#
+#    python tools/check_keywords.py --list    # détail + dette assumee
+#
+# Un token reellement delibere (synthetique, ou code mort argue) entre dans
+# ALLOWLIST avec une raison ; c'est tout l'interet du fichier.
+lint:
+	@$(PYTHON) tools/check_keywords.py
 
 # Boucle de test portable : syntaxe differente entre sh et cmd.exe.
 #
@@ -242,6 +255,12 @@ endif
 # programme .bas qui doit la verifier. Sortie 1 des que l'ecart revient.
 PYTHON ?= python
 
+# Sonde « documentation vs binaire » : 118 mini-programmes .bas, un par fonction,
+# chacun portant l'affirmation de PLAN.md. Bloquante en CI (job windows-mingw).
+# Elle sait aussi injecter l'entree standard (7e element du tuple de sonde) : les
+# entrees console (INPUT, LINE INPUT) et fichier (INPUT #, LINE INPUT #) sont donc
+# prouvees par execution, plus seulement par revue de code. CONIN reste hors de
+# portee : il lit le clavier console, pas stdin.
 probe: $(APP)
 	@$(PYTHON) tools/probe_features.py
 
