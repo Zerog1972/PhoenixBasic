@@ -56,6 +56,11 @@ typedef struct {
     int           field_size;      /* Taille du buffer FIELD            */
     int           field_count;     /* Nombre de champs FIELD definis    */
 
+    /* Colonne d'impression courante, pour les virgules de PRINT #.
+       Un fichier n'a pas d'ecran : c'est l'emplacement ecrit qui fait foi,
+       remis a zero a l'ouverture et a chaque retour ligne. */
+    int           print_column;
+
 } gfa_file;
 
 /* ------------------------------------------------------------------ */
@@ -130,6 +135,14 @@ char *gfa_line_input_channel(int channel);
  * Retourne 0 si succes.
  */
 int gfa_print_channel(int channel, const char *data);
+
+/*
+ * gfa_print_channel_zone - Vire un PRINT # : compléter d'espaces jusqu'à la
+ * zone d'impression suivante (16 colonnes), ou passer à la ligne si la zone
+ * tombe au-delà de 96 colonnes. À appeler entre deux éléments d'un même
+ * PRINT #, jamais avant le premier.
+ */
+int gfa_print_channel_zone(int channel);
 
 /*
  * gfa_write_channel - Ecrit des donnees avec separateurs (WRITE #).

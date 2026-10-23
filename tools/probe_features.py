@@ -154,25 +154,54 @@ PROBES = [
      "V=1324", "OK"),
     ("MAT PRINT", "C4", ["DIM a(1,1)", "MAT a = 7", "MAT PRINT a()",
                          'PRINT "FIN"', "END"], "FIN", "OK"),
+    # Ces trois formes sont justes depuis le 2026-10-23 : elles donnaient la
+    # cible pour l'une des deux sources (`MAT a = a() - b()`), et
+    # gfa_matrix_ensure realeguait le bloc de la cible avant la lecture :
+    # l'operation portait sur des zeros. Les resultats sont calcules dans un
+    # tampon depuis (mat_result_new / mat_result_store).
     ("MAT ADD (valeur)", "D8'", ["DIM a(1,1)", "DIM b(1,1)", "MAT a = 2",
                                  "MAT b = 5", "MAT a = b() + a()",
                                  'PRINT "V=";a(0,0);a(0,1);a(1,0);a(1,1)', "END"],
-     "V=7777", "VAUX-FAUX"),
+     "V=7777", "OK"),
     ("MAT SUB (valeur)", "D8'", ["DIM a(1,1)", "DIM b(1,1)", "MAT a = 5",
                                  "MAT b = 2", "MAT a = a() - b()",
                                  'PRINT "V=";a(0,0);a(0,1);a(1,0);a(1,1)', "END"],
-     "V=3333", "VAUX-FAUX"),
+     "V=3333", "OK"),
+    # ATTENTION a l'attente : `MAT a = b() * a()` est une MULTIPLICATION
+    # MATRICIELLE (cahier 11.2), pas un produit element par element. Avec a = 2
+    # partout et b = 3 partout, chaque case vaut 3*2 + 3*2 = 12. L'attente
+    # « 6666 » portee ici depuis sa creation etait une erreur de la sonde,
+    # corrigee le 2026-10-23 apres mesure : le rendu 12 etait le bon.
     ("MAT MUL (valeur)", "D8'", ["DIM a(1,1)", "DIM b(1,1)", "MAT a = 2",
                                  "MAT b = 3", "MAT a = b() * a()",
                                  'PRINT "V=";a(0,0);a(0,1);a(1,0);a(1,1)', "END"],
-     "V=6666", "VAUX-FAUX"),
+     "V=12121212", "OK"),
+    # Forme HORS CAHIER : `ABS` n'est pas une fonction MAT (le cahier 11.2 ne
+    # liste que SET/CLR/ONE/CPY/XCPY/ADD/SUB/MUL/TRANS/INV/DET/QDET/RANG/NORM).
+    # `ABS` etant un mot-cle scalaire, la ligne est lue comme
+    # `MAT a = ABS(a)` — argument scalaire d'un tableau — et remet donc la
+    # matrice a zero SANS erreur. Ce n'est pas un calcul faux, c'est un piedge
+    # de syntaxe avale : la sonde reste pour qu'il ne se transforme jamais en
+    # « OK » par accident.
     ("MAT ABS (valeur)", "D8'", ["DIM a(1,1)", "MAT a = -3", "MAT a = ABS(a())",
                                  'PRINT "V=";a(0,0);a(0,1);a(1,0);a(1,1)', "END"],
      "V=3333", "VAUX-FAUX"),
+    # Forme retenue : celle du cahier (ligne 774), `MAT DET(a)`. Le
+    # `DET(a())` nu mesure le 2026-10-23 n'est PAS une ecriture GFA : le nom
+    # n'est pas dans la table des mots-cles, il rend donc 0 comme n'importe
+    # quelle variable inconnue — ce n'etait pas un defaut (retrait note dans
+    # PLAN.md, cause n° 3 de D8').
     ("MAT DET (valeur)", "D8'", ["DIM a(1,1)", "a(0,0)=1", "a(0,1)=2",
                                  "a(1,0)=3", "a(1,1)=4",
-                                 'PRINT "D="; DET(a())', "END"], "D=-2",
-     "VAUX-FAUX"),
+                                 'PRINT "D="; MAT DET(a())', "END"], "D=-2",
+     "OK"),
+    ("MAT RANG (valeur)", "D8'", ["DIM a(1,1)", "a(0,0)=1", "a(0,1)=2",
+                                  "a(1,0)=3", "a(1,1)=4",
+                                  'PRINT "R="; MAT RANG(a())', "END"], "R=2",
+     "OK"),
+    ("MAT NORM (valeur)", "D8'", ["DIM a(1,1)", "a(0,0)=3", "a(1,1)=4",
+                                  'PRINT "N="; MAT NORM(a())', "END"],
+     "N=5", "OK"),
     ("MAT a = CLR", "D8'", ["DIM a(1,1)", "MAT a = CLR", "END"], None,
      "DOIT-ECHOUER"),
     ("MAT a = ONE", "D8'", ["DIM a(1,1)", "MAT a = ONE", "END"], None,
@@ -185,15 +214,33 @@ PROBES = [
                                  "END"], None, "DOIT-ECHOUER"),
     ("MAT a = 3 * a()", "D8'", ["DIM a(1,1)", "MAT a = 2", "MAT a = 3 * a()",
                                 "END"], None, "DOIT-ECHOUER"),
-    ("MAT READ a()", "D8'", ["DIM a(1,1)", "MAT READ a()", "DATA 1,2,3,4",
-                             "END"], None, "DOIT-ECHOUER"),
-    # Sous OPTION BASE 1, une forme recreee (CPY) devient lisible en erreur 16 :
-    # mat_create_array() a remis base = 0 dans une variable declaree base 1.
+    # MAT READ est la forme du cahier (11.2, ligne 761). Elle echouait en
+    # erreur 34 « Out of DATA » sur un programme qui vient de declarer ses
+    # donnees : le noyau parcourait rt->data_*, table que personne ne remplit,
+    # au lieu de program->data_* que lisent DATA/READ. La sonde verifier aussi
+    # que READ reprend au bon endroit (valeur epuisee -> erreur 34, cf. ci-
+    # dessous) : les deux instructions partagent desormais le meme curseur.
+    ("MAT READ (cahier)", "D8'", ["DATA 1,2,3,4", "DIM a(1,1)", "MAT READ a()",
+                                  'PRINT "MR=";a(0,0);a(0,1);a(1,0);a(1,1)',
+                                  "END"], "MR=1234", "OK"),
+    # MAT BASE = n (cahier 11.2, ligne 778) etait compile en OP_MAT_CLR faute de
+    # mappage : erreur 15 sur une cible inexistante, et la base jamais reglee.
+    ("MAT BASE = 1", "D8'", ["MAT BASE = 1", "DIM a(1,1)", "MAT a = 4",
+                             'PRINT "MB=";a(1,1)', "END"], "MB=4", "OK"),
+    # READ au-dela de la derniere valeur : erreur GFA 34, pas un zero rendu en
+    # silence. Le programme doit donc s'arreter avant d'imprimer.
+    ("READ au-dela de DATA", "D8'", ["DATA 1", "READ x", "READ y",
+                                     'PRINT "RD=";y', "END"], None,
+     "DOIT-ECHOUER"),
+    # La encore la forme recreee (CPY) etait lisible en erreur 16 :
+    # gfa_matrix_ensure remise base = 0 dans une variable declaree base 1, et
+    # b(2,2) tombait hors des bornes. Corrigee le 2026-10-23 : la base de la
+    # variable est conservee, celle de la table s'applique aux creations.
     ("MAT sous OPTION BASE 1", "D8'", ['OPTION BASE 1', "DIM a(2,2)",
                                        "DIM b(2,2)", "MAT a = 2",
                                        "MAT b() = a()",
-                                       'PRINT "V=";b(2,2)', "END"], None,
-     "DOIT-ECHOUER"),
+                                       'PRINT "V=";b(2,2);b(1,1)', "END"],
+     "V=22", "OK"),
     ("MAT XCPY", "D4", ["DIM a(1,1)", "MAT a = 2", "MAT XCPY(a(), 1, 1, 2)",
                         "END"], None, "MANquant"),
     # ---------------- C5 fichiers random ------------------------------
@@ -394,29 +441,57 @@ PROBES = [
                                               'IF l$ = "salut, les amis" THEN PRINT "LQ-OK"',
                                               'KILL "q.tmp"', "END"],
      "LQ-OK", "OK"),
-    # D18 : `PRINT #` ne respecte ni `;` ni `,` : chaque element part a la ligne.
-    # Un fichier GFA ecrit par `PRINT #1, 42; "bonjour"` tient sur UNE ligne
-    # (« 42bonjour ») ; ici `od` montre « 42\nbonjour\n ». La consequence est
-    # visible du premier coup : LINE INPUT # ne relit que « 42 ». C'est la famille
-    # deja ouverte « zones de PRINT # non respectees » (B-6), mais elle n'avait
-    # pas de sonde : elle en a une, et elle est marquee fausse.
+    # D18 CORRIGE le 2026-10-23. `PRINT #` envoyait chaque element suivi d'un
+    # retour ligne (le "\n" etait dans OP_PRINT_CHAN) et jetait les separateurs :
+    # `PRINT #1, 42; "bonjour"` produisait « 42\nbonjour\n », et LINE INPUT # ne
+    # relisait donc que « 42 ». Un NEWLINE et une ZONE sont des a present des
+    # opcodes distincts, emis par le codegen comme pour la console : une ligne
+    # par instruction, `;` colle (d'une instruction a l'autre), `,` zone de 16.
     ("PRINT # une ligne par element", "D18", ['OPEN "O", #1, "z.tmp"',
                                               'PRINT #1, 42; "bonjour"',
                                               "CLOSE #1", 'OPEN "I", #1, "z.tmp"',
                                               "LINE INPUT #1, l$", "CLOSE #1",
                                               'PRINT "Z=[";l$;"]"', 'KILL "z.tmp"',
                                               "END"], "Z=[42bonjour]",
-     "VAUX-FAUX"),
-    # D17 : MAT INPUT remplit le tableau dans un ordre qui n'est pas celui de
-    # ses propres prompts. Les prompts affiches (1,1) (1,2) (2,1) (2,2)
-    # designent a(0,0) a(0,1) a(1,0) a(1,1) : la valeur saisie sur le prompt
-    # « (1,2) » atterrit pourtant en a(1,0). Le reste de MAT (CPY, TRANS,
-    # PRINT, accès indices) est lineaire, lui.
+     "OK"),
+    # Le `;` de fin ne doit pas couper la ligne : deux PRINT # successifs se
+    # rejoignent, comme a l'ecran. Verifie a la relecture, pas a l'emission.
+    ("PRINT # point-virgule final", "D18", ['OPEN "O", #1, "y.tmp"',
+                                            'PRINT #1, "sans retour";',
+                                            'PRINT #1, " - suite"',
+                                            "CLOSE #1", 'OPEN "I", #1, "y.tmp"',
+                                            "LINE INPUT #1, l$", "CLOSE #1",
+                                            'PRINT "S=[";l$;"]"', 'KILL "y.tmp"',
+                                            "END"], "S=[sans retour - suite]",
+     "OK"),
+    # La virgule, dans un fichier, dispose aux zones de 16 colonnes : « a » en
+    # colonne 1, « b » en colonne 17 (15 espaces entre les deux).
+    ("PRINT # virgule en zone", "D18", ['OPEN "O", #1, "w.tmp"',
+                                        'PRINT #1, "a", "b"', "CLOSE #1",
+                                        'OPEN "I", #1, "w.tmp"',
+                                        "LINE INPUT #1, l$", "CLOSE #1",
+                                        'IF LEN(l$) = 17 THEN PRINT "ZQ-OK"',
+                                        'PRINT "ZQ=";LEN(l$)', 'KILL "w.tmp"',
+                                        "END"], "ZQ-OK", "OK"),
+    # D17 CORRIGE le 2026-10-23 — et redecrit : `MAT INPUT` n'y etait pour rien.
+    # Le VM range les tableaux en PREMIER indice le plus vite (OP_ARRAY_LOAD),
+    # MAT rangeait en DERNIER indice le plus vite (mat_get/mat_set) : deux vues
+    # chacune coherentes, mais la transposee l'une de l'autre. Un programme qui
+    # melangeait acces a indices et operations MAT lisait donc la transposee de
+    # ce qu'il avait ecrit. La sonde ci-dessous franchit les deux vues sur la
+    # MEME case, ce qui est la seule fagon de voir ce genre de defaut.
     ("MAT INPUT ordre", "D17", ["DIM m(1,1)", "MAT INPUT m()",
                                 'IF m(0,1) = 2 THEN PRINT "MI-OK"',
                                 'IF m(0,1) <> 2 THEN PRINT "MI-FAUX=";m(0,1)',
-                                "END"], "MI-OK", "VAUX-FAUX", None,
+                                "END"], "MI-OK", "OK", None,
      "1\n2\n3\n4\n"),
+    # Meme defaut, ecrit a l'envers : on remplit par acces a indices, on relit
+    # par MAT PRINT. attendu : la ligne 0 est celle de premiere indice 0.
+    ("MAT PRINT vs acces indices", "D17", ["DIM x(1,1)", "x(0,0)=1",
+                                            "x(0,1)=2", "x(1,0)=3",
+                                            "x(1,1)=4", "MAT PRINT x()",
+                                            'PRINT "FIN"', "END"], "1   2",
+     "OK"),
     # =============== D14 : stubs qui ne depilent pas leurs arguments ===
     # vm_builtin.c:1926 : case TOK_SHEL_FIND -> push 1 sans depiler l'argument.
     # Appele nu il rend donc 1 (conforme a la doc), appele avec un argument la

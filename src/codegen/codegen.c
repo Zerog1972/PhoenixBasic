@@ -1095,8 +1095,10 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                 ti = gfa_bytecode_add_string(ctx->bc, target);
             if (src1 != NULL)
                 si = gfa_bytecode_add_string(ctx->bc, src1);
-            /* Arguments de pile */
-            if (sub == MAT_OP_SET && node->step != NULL)
+            /* Arguments de pile. MAT BASE = n prend son valeur exactement comme
+               MAT a = n : sans elle, la base restait a 0 et le noyau ne voyait
+               qu'une absence d'argument (defaut de `MAT BASE`, cahier 11.2). */
+            if ((sub == MAT_OP_SET || sub == MAT_OP_BASE) && node->step != NULL)
                 cg_expression(ctx, node->step);
             if (src2 != NULL)
                 cg_emit_str(ctx, OP_PUSH_STRING, src2);
@@ -1115,6 +1117,10 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
             else if (sub == MAT_OP_RANG)  mop = OP_MAT_RANG;
             else if (sub == MAT_OP_NORM)  mop = OP_MAT_NORM;
             else if (sub == MAT_OP_SET)   mop = OP_MAT_SET;
+            /* Sans ce cas, `MAT BASE = n` tombait dans le `else` et partait en
+               OP_MAT_CLR sur une cible inexistante : erreur 15, et la base
+               jamais reglee. Le noyau, lui, savait deja le faire. */
+            else if (sub == MAT_OP_BASE)  mop = OP_MAT_BASE;
             else                          mop = OP_MAT_CLR;
             /* MAT INPUT : comme READ mais depuis la console */
             if (sub == MAT_OP_INPUT) mop = OP_MAT_INPUT;
@@ -1497,16 +1503,41 @@ static void cg_print(codegen_ctx *ctx, ast_node *node)
     has_channel = (node->value.int_val != 0) ? 1 : 0;
     arg = node->left;
     if (has_channel) {
-        /* PRINT #n : first child = channel, rest = expressions */
+        /* PRINT #n : premier enfant = canal, le reste = les expressions.
+
+           Les separateurs suivent la MEME regle qu'a l'ecran ; ils etaient
+           jetes ici, et OP_PRINT_CHAN ajoutait un retour ligne apres chaque
+           element : `PRINT #1, 42; "bonjour"` ecrivait deux lignes, et aucun
+           fichier produit par l'emulateur n'avait la forme d'un fichier GFA
+           (defaut D18 de PLAN.md). Un PRINT # ecrit donc UNE ligne, terminee
+           quand l'instruction se termine sans separateur final. */
         if (arg) {
             ast_node *expr = arg->right;
+            int wrote_item = 0;
             while (expr) {
-                if (!cg_is_print_separator(expr)) {
-                    cg_expression(ctx, arg);    /* push channel */
-                    cg_expression(ctx, expr);   /* push value */
+                if (cg_is_print_separator(expr)) {
+                    /* Virgule : zone de 16 colonnes. Point-virgule : rien. */
+                    if (expr->value.int_val != 0) {
+                        cg_expression(ctx, arg);      /* push channel */
+                        cg_emit(ctx, OP_PRINT_CHAN_ZONE);
+                    }
+                } else {
+                    ast_node *next = expr->right;
+                    cg_expression(ctx, arg);          /* push channel */
+                    cg_expression(ctx, expr);         /* push value */
                     cg_emit(ctx, OP_PRINT_CHAN);
+                    wrote_item = 1;
+                    if (next == NULL || !cg_is_print_separator(next)) {
+                        cg_expression(ctx, arg);      /* push channel */
+                        cg_emit(ctx, OP_PRINT_CHAN_NL);
+                    }
                 }
                 expr = expr->right;
+            }
+            /* PRINT #n sans element : une ligne vide, comme a l'ecran. */
+            if (!wrote_item) {
+                cg_expression(ctx, arg);
+                cg_emit(ctx, OP_PRINT_CHAN_NL);
             }
         }
     } else {

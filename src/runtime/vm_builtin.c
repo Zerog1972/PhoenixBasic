@@ -591,11 +591,33 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                         break;
 
                     case TOK__DATA:
-                        /* READ: push next DATA value */
-                        if (rt->program && rt->program->data_ptr < rt->program->data_count) {
-                            gfa_value_push_float(rt, rt->program->data_values[rt->program->data_ptr++]);
+                        /* READ: push next DATA value.
+
+                           Lire au-dela de la derniere valeur est une ERREUR
+                           GFA 34 (« Out of DATA »), pas un zero : un programme
+                           qui lit plus de valeurs qu'il n'en declare doit le
+                           savoir, sinon la variable concernée vaut 0 et le
+                           calcul poursuit sur une donnee inventee. Le zero
+                           rendu ici jusqu'a present etait du meme genre de
+                           faux silencieux que D8' et D10. */
+                        if (rt->program != NULL &&
+                            rt->program->data_ptr < rt->program->data_count) {
+                            gfa_value_push_float(rt,
+                                rt->program->data_values[rt->program->data_ptr++]);
                         } else {
-                            gfa_value_push_float(rt, 0.0); /* Out of data */
+                            /* vm_exec_builtin rendait VM_ADV dans tous les cas :
+                               l'erreur etait bien enregistree (rt->error_code)
+                               mais l'execution reprenait juste apres, et la
+                               variable du READ fautif prenait 0 par la reparure
+                               de pile. Il faut donc rendre la valeur NEGATIVE
+                               qui arrete la boucle (vm_dispatch, runtime.c), ou
+                               VM_RET0 si ON ERROR a pris la main — rt->ip a
+                               alors deja ete positionne par runtime_error. */
+                            int jumped =
+                                runtime_error(rt, GFA_ERR_OUT_OF_DATA, NULL);
+                            gfa_value_push_float(rt, 0.0);
+                            if (jumped) return VM_RET0;
+                            return -1;
                         }
                         break;
 

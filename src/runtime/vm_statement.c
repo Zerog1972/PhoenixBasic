@@ -549,6 +549,33 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             rt->cursor_x = 1;
             break;
 
+        case OP_PRINT_CHAN_NL:
+            /* Fin d'un PRINT # : un seul retour ligne par instruction.
+               Le canal est sur la pile, comme sur OP_PRINT_CHAN. */
+            {
+                int channel;
+                if (rt->sp < 1) break;
+                v1 = gfa_value_pop(rt);
+                channel = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
+                if (v1 != NULL) os_mem_free(v1);
+                if (gfa_print_channel(channel, "\n") != 0)
+                    (void)runtime_error(rt, GFA_ERR_FILE_NOT_OPEN, NULL);
+            }
+            break;
+
+        case OP_PRINT_CHAN_ZONE:
+            /* Virgule d'un PRINT # : zone de 16 colonnes dans le fichier. */
+            {
+                int channel;
+                if (rt->sp < 1) break;
+                v1 = gfa_value_pop(rt);
+                channel = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
+                if (v1 != NULL) os_mem_free(v1);
+                if (gfa_print_channel_zone(channel) != 0)
+                    (void)runtime_error(rt, GFA_ERR_FILE_NOT_OPEN, NULL);
+            }
+            break;
+
         case OP_PRINT_ZONE:
             /* Virgule PRINT : rejoindre la zone d'impression suivante. */
             {
@@ -745,7 +772,10 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                             os_mem_free(s);
                         }
                     }
-                    gfa_print_channel(channel, "\n");
+                    /* Pas de retour ligne ici : c'est OP_PRINT_CHAN_NL qui le
+                       porte, emis une fois par instruction PRINT #. L'émettre
+                       après chaque element faisait de `PRINT #1, 42; "x"` deux
+                       lignes au lieu d'une (defaut D18 de PLAN.md). */
                 }
                 if (v1 != NULL && v1->owns_string && v1->data.s != NULL) {
                     os_mem_free(v1->data.s);
@@ -1449,7 +1479,12 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                         }
                     }
                 }
-                rt->data_ptr = 0; /* CLEAR reinitialise aussi DATA */
+                /* CLEAR reinitialise aussi DATA. Le pointeur utile est celui du
+                   bytecode (table relevee par cg_collect_data, lue par READ et
+                   par MAT READ) ; `rt->data_ptr` n'est plus qu'un champ
+                   herite, remis a zero ici pour ne pas mentir. */
+                rt->data_ptr = 0;
+                if (rt->program != NULL) rt->program->data_ptr = 0;
             }
             break;
 
@@ -1893,6 +1928,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
         case OP_MAT_TRANS: case OP_MAT_INV: case OP_MAT_DET:
         case OP_MAT_RANG: case OP_MAT_NORM: case OP_MAT_SET:
         case OP_MAT_PRINT: case OP_MAT_READ: case OP_MAT_INPUT:
+        case OP_MAT_BASE:
             {
                 int sub;
                 const char *target = "";
@@ -1916,6 +1952,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 else if (inst->opcode == OP_MAT_SET) sub = MAT_OP_SET;
                 else if (inst->opcode == OP_MAT_PRINT) sub = MAT_OP_PRINT;
                 else if (inst->opcode == OP_MAT_INPUT) sub = MAT_OP_INPUT;
+                else if (inst->opcode == OP_MAT_BASE) sub = MAT_OP_BASE;
                 else sub = MAT_OP_READ;
 
                 if (inst->operand.str_index >= 0 &&

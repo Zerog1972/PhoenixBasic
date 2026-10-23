@@ -319,6 +319,9 @@ typedef enum {
     OP_MAT_NORM_EXPR = 203, /* str_index = matrice ; push norm (expr)   */
     OP_LINE_INPUT_FILE = 198, /* pile [canal] ; operand = var$          */
     OP_WINDOW_GFX   = 199,  /* pile [x0][y0][x1][y1] : WINDOW (..),(..) */
+    OP_PRINT_CHAN_NL = 204, /* PRINT # : fin d'instruction -> retour ligne */
+    OP_PRINT_CHAN_ZONE = 205, /* PRINT # : virgule -> zone de 16 colonnes  */
+    OP_MAT_BASE     = 206,  /* pile [valeur] ; MAT BASE = n (cahier 11.2)  */
 
     OP_COUNT
 } gfa_opcode;

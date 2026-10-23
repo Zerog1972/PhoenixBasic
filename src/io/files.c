@@ -174,6 +174,7 @@ int gfa_open(const char *mode_str, int channel, const char *filename,
     gf->field_buffer   = NULL;
     gf->field_size     = 0;
     gf->field_count    = 0;
+    gf->print_column   = 1;
 
     /* Copier le nom du fichier */
     strncpy(gf->filename, filename, sizeof(gf->filename) - 1);
@@ -311,10 +312,17 @@ char *gfa_line_input_channel(int channel)
 /* PRINT # / WRITE #                                                  */
 /* ------------------------------------------------------------------ */
 
+/* Largeur d'une zone d'impression : meme valeur que la console
+   (PRINT_ZONE_WIDTH, src/runtime/vm_statement.c). Un PRINT #1, a, b doit
+   disposer les elements comme a l'ecran, sinon le fichier obtenu n'est
+   lisible par personne : ni un vrai GFA, ni un tableur. */
+#define PRINT_FILE_ZONE 16
+
 int gfa_print_channel(int channel, const char *data)
 {
     gfa_file *gf;
     os_int32 written;
+    const char *p;
 
     gf = gfa_files_get(channel);
     if (gf == NULL || gf->handle == NULL) return -1;
@@ -326,7 +334,50 @@ int gfa_print_channel(int channel, const char *data)
         return -1;
     }
 
+    /* Colonne courante : tout se passe comme a l'ecran, un retour ligne remet
+       le compteur en colonne 1. Les autres controles (\b, tabulations) ne sont
+       pas suivis : PRINT # n'emmet que du texte deja forme. */
+    for (p = data; *p != '\0'; p++) {
+        if (*p == '\n') gf->print_column = 1;
+        else           gf->print_column++;
+    }
+
     return 0;
+}
+
+/*
+ * gfa_print_channel_zone - Virgule de PRINT # : avancer a la zone suivante.
+ *
+ * Retourne 0, ou -1 si le canal n'est pas ouvert. Si la zone suivante
+ * deborderait de la ligne (96 colonnes, comme le terminal Atari), GFA passe a
+ * la ligne : on fait de meme, sans quoi un PRINT #, a, b, c... ecrirait en
+ * dehors de toute ligne et le fichier ne serait plus relecture par champs.
+ */
+int gfa_print_channel_zone(int channel)
+{
+    gfa_file *gf;
+    int target;
+    char pad[PRINT_FILE_ZONE];
+    int i;
+
+    gf = gfa_files_get(channel);
+    if (gf == NULL || gf->handle == NULL) return -1;
+
+    target = ((gf->print_column - 1) / PRINT_FILE_ZONE + 1) * PRINT_FILE_ZONE + 1;
+    if (target > 96) {
+        return gfa_print_channel(channel, "\n");
+    }
+    i = 0;
+    while (gf->print_column + i < target && i < PRINT_FILE_ZONE) {
+        pad[i] = ' ';
+        i++;
+    }
+    if (i == 0) return 0;
+    pad[i] = '\0';
+    /* Une seule ecriture : gfa_print_channel tient la colonne a jour, et deux
+       ecritures consecutives sont le terrain des entrelacements des que le
+       programme a plusieurs canaux ouverts. */
+    return gfa_print_channel(channel, pad);
 }
 
 int gfa_write_channel(int channel, const char *data)

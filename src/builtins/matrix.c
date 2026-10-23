@@ -39,11 +39,25 @@ gfa_variable *gfa_matrix_ensure(gfa_symbol_table *tab, const char *name,
     gfa_variable *v;
     double *data;
     os_int32 *sizes;
+    os_int32 keep_base;
 
     if (rows < 1) rows = 1;
     if (cols < 1) cols = 1;
 
     v = gfa_var_lookup(tab, name);
+
+    /* La base de la variable est CONSERVEE, pas remise a 0. Elle etait
+       ecrasee ici, ce qui cassait tout MAT sous OPTION BASE 1 : la variable
+       declaree `DIM a(2,2)` en base 1 se retrouvait base 0 des qu'une forme
+       recreait son bloc (CPY, TRANS, les expressions), et `a(2,2)` tombait alors
+       hors des bornes — erreur 16 « Array index too large » (defaut D8',
+       3e cause de PLAN.md). Pour une variable creee par MAT, c'est la base de
+       la table qui s'applique (elle-meme reglee par OPTION BASE et `MAT BASE`).
+       A lire avant tout deplacement : le controle d'etendue du VM
+       (OP_ARRAY_LOAD/STORE) soustrait cette base a chaque indice. */
+    keep_base = (tab != NULL) ? tab->option_base : 0;
+    if (v != NULL && v->type == GFA_VAR_ARRAY)
+        keep_base = v->value.arr.base;
     if (v != NULL && v->type != GFA_VAR_ARRAY) {
         /* Variable scalaire : la convertir en matrice SUR PLACE
            (le codegen conserve des pointeurs sur les variables,
@@ -87,7 +101,7 @@ gfa_variable *gfa_matrix_ensure(gfa_symbol_table *tab, const char *name,
     v->value.arr.data           = (char *)data;
     v->value.arr.total_elements = (os_int32)rows * (os_int32)cols;
     v->value.arr.element_size   = (os_int32)sizeof(double);
-    v->value.arr.base           = 0;
+    v->value.arr.base           = keep_base;
     v->value.arr.is_matrix      = 1;
     return v;
 }
@@ -111,14 +125,39 @@ static int mat_cols(gfa_variable *m)
     return (int)m->value.arr.dim_sizes[1];
 }
 
+/*
+ * Convention de stockage — a lire avant toute retouche.
+ *
+ * Le noyau du VM (OP_ARRAY_LOAD / OP_ARRAY_STORE, src/runtime/runtime.c)
+ * range le PREMIER indice le plus vite : `x(2,3)` met x(1,0) a cote de x(0,0).
+ * MAT employait l'inverse (dernier indice le plus vite) : les deux vues etaient
+ * chacune coherentes avec elles-memes mais pas entre elles, ce qui donnait,
+ * pour `a(0,0)=1 : a(0,1)=2 : a(1,0)=3 : a(1,1)=4`, un `MAT PRINT` en
+ * « 1 3 / 2 4 » (defaut D17 de PLAN.md). Le programme GFA qui melange acces a
+ * indices et operations MAT lisait donc la TRANSPOSEE de ce qu'il avait ecrit,
+ * sans le moindre message.
+ *
+ * C'est la convention du VM qui fait foi : elle est utilisee par TOUS les
+ * acces (scalaire, QSORT, ARRAYFILL, DATA), alors que MAT n'a que les deux
+ * fonctions ci-dessous comme porte d'entree. Changer ces deux-la aligne tout
+ * le module ; changer le VM aurait remue chaque acces du langage.
+ *
+ * Attention : `rows` ici est `dim_sizes[0]`, c'est-a-dire l'ETENDUE de la
+ * premiere dimension, pas le nombre de colonnes.
+ */
+static size_t mat_offset(gfa_variable *m, int r, int c)
+{
+    return (size_t)c * (size_t)mat_rows(m) + (size_t)r;
+}
+
 static double mat_get(gfa_variable *m, int r, int c)
 {
-    return mat_data(m)[(size_t)r * (size_t)mat_cols(m) + (size_t)c];
+    return mat_data(m)[mat_offset(m, r, c)];
 }
 
 static void mat_set(gfa_variable *m, int r, int c, double v)
 {
-    mat_data(m)[(size_t)r * (size_t)mat_cols(m) + (size_t)c] = v;
+    mat_data(m)[mat_offset(m, r, c)] = v;
 }
 
 /* ------------------------------------------------------------------ */
@@ -158,21 +197,65 @@ static int mat_scale(gfa_variable *dst, double v)
     return 0;
 }
 
+/*
+ * mat_result_new / mat_result_free - Tampon de calcul intermediaire.
+ *
+ * Pourquoi ce tampon existe : `gfa_matrix_ensure` REALLoue le bloc de la cible
+ * (et le remet a zero). Or `MAT a = a() - b()` et `MAT a = b() + a()` donnent la
+ * cible pour l'une des deux sources : le calcul lisait donc des zeros, et non
+ * pas les valeurs du programme. Sans aller jusqu'a la transposition, c'est la
+ * que naissaient les `5` au lieu de `7`, les `-2` au lieu de `3` et les `0` au
+ * lieu de `6` de la table D8' (defaut D8' de PLAN.md).
+ *
+ * La forme « calculer dans un tampon, puis ecrire » est la seule correcte ici :
+ * un simple test `dst == a` ne suffirait pas, car les dimensions de la cible
+ * peuvent aussi changer sous le nez de la source.
+ */
+static double *mat_result_new(int rows, int cols)
+{
+    return (double *)os_mem_alloc((size_t)rows * (size_t)cols *
+                                 sizeof(double));
+}
+
+static void mat_result_free(double *buf)
+{
+    if (buf != NULL) os_mem_free(buf);
+}
+
+/* Écrit `buf` (index ligne-majeur logique, r*cols+c) dans la matrice `name`. */
+static gfa_variable *mat_result_store(gfa_symbol_table *tab, const char *name,
+                                     int rows, int cols, const double *buf)
+{
+    int r, c;
+    gfa_variable *dst;
+
+    dst = gfa_matrix_ensure(tab, name, rows, cols);
+    if (dst == NULL) return NULL;
+    for (r = 0; r < rows; r++)
+        for (c = 0; c < cols; c++)
+            mat_set(dst, r, c, buf[(size_t)r * (size_t)cols + (size_t)c]);
+    return dst;
+}
+
 /* Addition : dst = a + b (memes dimensions) */
 static gfa_variable *mat_add(gfa_symbol_table *tab, const char *name,
                              gfa_variable *a, gfa_variable *b)
 {
     int rows, cols, r, c;
+    double *buf;
     gfa_variable *dst;
 
     rows = mat_rows(a);
     cols = mat_cols(a);
     if (mat_rows(b) != rows || mat_cols(b) != cols) return NULL;
-    dst = gfa_matrix_ensure(tab, name, rows, cols);
-    if (dst == NULL) return NULL;
+    buf = mat_result_new(rows, cols);
+    if (buf == NULL) return NULL;
     for (r = 0; r < rows; r++)
         for (c = 0; c < cols; c++)
-            mat_set(dst, r, c, mat_get(a, r, c) + mat_get(b, r, c));
+            buf[(size_t)r * (size_t)cols + (size_t)c] =
+                mat_get(a, r, c) + mat_get(b, r, c);
+    dst = mat_result_store(tab, name, rows, cols, buf);
+    mat_result_free(buf);
     return dst;
 }
 
@@ -180,16 +263,20 @@ static gfa_variable *mat_sub(gfa_symbol_table *tab, const char *name,
                              gfa_variable *a, gfa_variable *b)
 {
     int rows, cols, r, c;
+    double *buf;
     gfa_variable *dst;
 
     rows = mat_rows(a);
     cols = mat_cols(a);
     if (mat_rows(b) != rows || mat_cols(b) != cols) return NULL;
-    dst = gfa_matrix_ensure(tab, name, rows, cols);
-    if (dst == NULL) return NULL;
+    buf = mat_result_new(rows, cols);
+    if (buf == NULL) return NULL;
     for (r = 0; r < rows; r++)
         for (c = 0; c < cols; c++)
-            mat_set(dst, r, c, mat_get(a, r, c) - mat_get(b, r, c));
+            buf[(size_t)r * (size_t)cols + (size_t)c] =
+                mat_get(a, r, c) - mat_get(b, r, c);
+    dst = mat_result_store(tab, name, rows, cols, buf);
+    mat_result_free(buf);
     return dst;
 }
 
@@ -198,34 +285,45 @@ static gfa_variable *mat_mul(gfa_symbol_table *tab, const char *name,
                              gfa_variable *a, gfa_variable *b)
 {
     int ra, ca, rb, cb, r, c, k;
+    double *buf;
     gfa_variable *dst;
 
     ra = mat_rows(a); ca = mat_cols(a);
     rb = mat_rows(b); cb = mat_cols(b);
     if (ca != rb) return NULL;
-    dst = gfa_matrix_ensure(tab, name, ra, cb);
-    if (dst == NULL) return NULL;
+    buf = mat_result_new(ra, cb);
+    if (buf == NULL) return NULL;
     for (r = 0; r < ra; r++) {
         for (c = 0; c < cb; c++) {
             double s = 0.0;
             for (k = 0; k < ca; k++)
                 s += mat_get(a, r, k) * mat_get(b, k, c);
-            mat_set(dst, r, c, s);
+            buf[(size_t)r * (size_t)cb + (size_t)c] = s;
         }
     }
+    dst = mat_result_store(tab, name, ra, cb, buf);
+    mat_result_free(buf);
     return dst;
 }
 
 static gfa_variable *mat_trans(gfa_symbol_table *tab, const char *name,
                                gfa_variable *a)
 {
-    int r, c;
+    int r, c, rows, cols;
+    double *buf;
     gfa_variable *dst;
-    dst = gfa_matrix_ensure(tab, name, mat_cols(a), mat_rows(a));
-    if (dst == NULL) return NULL;
-    for (r = 0; r < mat_rows(a); r++)
-        for (c = 0; c < mat_cols(a); c++)
-            mat_set(dst, c, r, mat_get(a, r, c));
+
+    rows = mat_rows(a);
+    cols = mat_cols(a);
+    /* Le resultat est cols x rows : le tampon suit, et l'ecriture passe par
+       mat_result_store, qui ne realegue plus rien sur les sources. */
+    buf = mat_result_new(cols, rows);
+    if (buf == NULL) return NULL;
+    for (r = 0; r < rows; r++)
+        for (c = 0; c < cols; c++)
+            buf[(size_t)c * (size_t)rows + (size_t)r] = mat_get(a, r, c);
+    dst = mat_result_store(tab, name, cols, rows, buf);
+    mat_result_free(buf);
     return dst;
 }
 
@@ -493,15 +591,32 @@ int gfa_matrix_scalar_value(gfa_runtime *rt, int sub_op, const char *src,
     return 0;
 }
 
+/*
+ * gfa_matrix_read_data - MAT READ a (cahier 11.2).
+ *
+ * Les valeurs DATA vivent dans le bytecode (`program->data_*`), parce que
+ * `cg_collect_data` les releve a la compilation et que c'est elles que lit
+ * l'instruction READ (src/runtime/vm_builtin.c, case TOK__DATA). MAT READ
+ * parcourait de son cote le compteur `rt->data_*`, que personne ne remplit
+ * jamais : la premiere case demandait donc la valeur n° 0 d'une table de taille
+ * 0, et `MAT READ` echouait en erreur 34 « Out of DATA » sur un programme qui
+ * vient de declarer ses donnees. Les deux compteurs lisent desormais la meme
+ * table, donc un READ partiel suivi de MAT READ reprend au bon endroit.
+ */
 int gfa_matrix_read_data(gfa_runtime *rt, gfa_variable *m)
 {
     int r, c;
+
     if (m == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+    if (rt == NULL || rt->program == NULL)
+        return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+
     for (r = 0; r < mat_rows(m); r++) {
         for (c = 0; c < mat_cols(m); c++) {
-            if (rt->data_ptr >= rt->data_count) return GFA_ERR_OUT_OF_DATA;
-            mat_set(m, r, c, rt->data_values[rt->data_ptr]);
-            rt->data_ptr++;
+            if (rt->program->data_ptr >= rt->program->data_count)
+                return GFA_ERR_OUT_OF_DATA;
+            mat_set(m, r, c, rt->program->data_values[rt->program->data_ptr]);
+            rt->program->data_ptr++;
         }
     }
     return 0;
@@ -605,7 +720,10 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
         return gfa_matrix_print(rt, a);
 
     case MAT_OP_BASE:
-        /* MAT BASE n : base des indices (conservee dans la table) */
+        /* MAT BASE = n : base des indices des matrices suivantes. La valeur est
+           sur la pile depuis le 2026-10-23 ; avant, `MAT BASE = n` etait compile
+           en OP_MAT_CLR et levait l'erreur 15 sans jamais regler la base. */
+        if (!has_value) return 0;
         tab->option_base = (value >= 1.0) ? 1 : 0;
         return 0;
 
@@ -613,13 +731,19 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
         a = gfa_matrix_get(tab, src1);
         if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         {
-            int r, cc;
-            gfa_variable *dst;
-            dst = gfa_matrix_ensure(tab, target, mat_rows(a), mat_cols(a));
-            if (dst == NULL) return GFA_ERR_OUT_OF_MEMORY;
-            for (r = 0; r < mat_rows(a); r++)
-                for (cc = 0; cc < mat_cols(a); cc++)
-                    mat_set(dst, r, cc, mat_get(a, r, cc));
+            int r, cc, nr, nc;
+            double *buf;
+            /* Meme piege que mat_add : `MAT a() = a()` est la cible ET la
+               source, et ensure remet le bloc a zero. On snapshot. */
+            nr = mat_rows(a);
+            nc = mat_cols(a);
+            buf = mat_result_new(nr, nc);
+            if (buf == NULL) return GFA_ERR_OUT_OF_MEMORY;
+            for (r = 0; r < nr; r++)
+                for (cc = 0; cc < nc; cc++)
+                    buf[(size_t)r * (size_t)nc + (size_t)cc] = mat_get(a, r, cc);
+            (void)mat_result_store(tab, target, nr, nc, buf);
+            mat_result_free(buf);
             return 0;
         }
 
