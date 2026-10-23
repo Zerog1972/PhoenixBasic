@@ -160,7 +160,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Procédures/Fonctions** | PROCEDURE, FUNCTION, RETURN expr, ENDFUNC, LOCAL, VAR (by-ref), DEFFN/FN, récursion, appels sans parenthèses (`maProc 3, 7`) |
 | **Tableaux 1D/2D** | DIM (`a(n)` couvre les indices `base..n` **inclus**), OPTION BASE 0/1, ERASE, ARRAYFILL, `DIM?` (borne déclarée, en chaîne), SWAP, QSORT, SSORT, INSERT, DELETE — tout indice hors bornes lève l'**erreur 16** en lecture comme en écriture |
 | **Opérateurs** | `+` `-` `*` `/` `^` `=` `<>` `<` `>` `<=` `>=` `==` (approx.), AND OR XOR NOT EQV IMP MOD DIV, & (concat), ~ (NOT bit) |
-| **Mathématiques** | 37 fonctions énumérées, **35 effectives** : SIN/COS/TAN/ATN/ASIN/ACOS/SINQ/COSQ/SINH/COSH/TANH, EXP/LOG/LOG10/SQR, ABS/SGN/INT/FRAC/FIX/ROUND/TRUNC, MIN/MAX/EVEN/ODD/PRED/SUCC, FACT/COMBIN/VARIAT, RND, DEG/RAD, CFLOAT. **`CEIL` et `CINT` ne fonctionnent pas sans lever d'erreur** (voir Limitations, D10) |
+| **Mathématiques** | 37 fonctions, **toutes effectives** : SIN/COS/TAN/ATN/ASIN/ACOS/SINQ/COSQ/SINH/COSH/TANH, EXP/LOG/LOG10/SQR, ABS/SGN/INT/FRAC/FIX/ROUND/CEIL/TRUNC, MIN/MAX/EVEN/ODD/PRED/SUCC, FACT/COMBIN/VARIAT, RND, DEG/RAD, CFLOAT/CINT (`CEIL` et `CINT` rendaient une valeur fausse sans lever d'erreur — corrigés le 2026-10-23 et tenus par la sonde) |
 | **Chaînes** | 31 fonctions : LEN, ASC, CHR$, VAL, VAL?, LEFT$/RIGHT$/MID$, INSTR, RINSTR, UPPER$/LCASE$/LOWER$/, UCASE$, TRIM$, STR$, BIN$, HEX$, OCT$, SPACE$, STRING$, MKI$/MKL$/MKS$/MKF$/MKD$, CVI/CVL/CVS/CVF/CVD — aller-retours `MK*`/`CV*` vérifiés |
 | **Opérateurs bits** | BTST, BSET, BCLR, BCHG, SHL, SHR, ROL, ROR |
 | **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT b() = TRANS(a())`, `MAT PRINT a()` — valeurs vérifiées à l'exécution. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
@@ -170,7 +170,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en forme `n, pts&()` (⚠️ formes restreintes : voir Limitations) |
 | **Son** | `SOUND ch, freq, dur, vol, env` ✓ ; `BEEP` **nu** ✓ — c'est la signature du cahier §8.18, fréquence et durée relèvent de `SOUND` ; `WAVE canal, env, forme, periode, duree, freq` **rejeté alors que le cahier le spécifie** — voir D12 |
 | **Événements** | ON ERROR, ERROR, ERR, RESUME NEXT, FATAL, PAUSE, DELAY, WAIT ; `EVERY` / `AFTER` sont acceptés et arment le timer mais **le handler ne se déclenche jamais** (D11) ; `ON BREAK` et `ON KEY GOSUB` parsés sans effet (D13) |
-| **Système/TOS** | GEMDOS()/BIOS()/XBIOS()/VDISYS() (26 appels GEMDOS réels, 5 BIOS, 8 XBIOS), SYSTEM/EXEC, SHEL_*, FSFIRST/FSNEXT/FNAME, DIR$, DFREE, KILL, MKDIR, TIMER/DATE$/TIME$/SETTIME, CONIN ; `CONOUTI` et `KEY` **uniquement en instruction** — ce sont des extensions de l'émulateur, le cahier ne les définit pas (`KEYDEF`/`KEYGET`/`KEYTEST` oui, §8.20) ; `KEY n,s$` affiche sa chaîne au lieu de la charger, D13 |
+| **Système/TOS** | GEMDOS()/BIOS()/XBIOS()/VDISYS() (26 appels GEMDOS réels, 5 BIOS, 8 XBIOS), SYSTEM/EXEC, SHEL_*, FSFIRST/FSNEXT/FNAME, DIR$, DFREE, KILL, MKDIR, TIMER/DATE$/TIME$/SETTIME, CONIN ; `CONOUTI` et `KEY` **uniquement en instruction** — ce sont des extensions de l'émulateur, le cahier ne les définit pas (`KEYDEF`/`KEYGET`/`KEYTEST` oui, §8.20) ; `KEY n,"chaîne$"` charge le tampon que `KEYGET` relit |
 | **Debug** | TRON, TROFF |
 | **Édition** | LIST avec indentation, EDIT en place (← → Home End Bksp Del), INSERT, DELETE, LOAD/SAVE |
 
@@ -187,7 +187,7 @@ src/
  │    ├── vm_statement.c  (opcodes instructions, ~2200 lignes)
  │    └── vmem.c/h        (mémoire virtuelle 68k pour PEEK/POKE)
  ├── memory/        (symboles, tableaux, DATA)
- ├── builtins/      (maths — CEIL/CINT non cablés, D10 ; chaînes 31 ; bits 8/8 ; MAT)
+ ├── builtins/      (maths 37/37 depuis D10 ; chaînes 31 ; bits 8/8 ; MAT 4 formes/16)
  ├── io/            (fichiers, BLOAD/BSAVE/BGET/BPUT)
  ├── events/        (ON ERROR ; timers EVERY/AFTER non dispatchés, D11)
  ├── sound/         (BEEP, SOUND)
@@ -206,16 +206,18 @@ documentation avait dérivé entre août et octobre 2026).
 ```bash
 mingw32-make probe      # doc vs binaire : exit 1 dès qu'une affirmation est fausse
 mingw32-make probe-md   # tableau Markdown pour PLAN.md
+mingw32-make lint       # tables de mots-clés : exit 1 si un token est câblé sans être lexé
 mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libubsan)
 ```
 
 En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
 `ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **15 défauts ouverts** — dont
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **13 défauts ouverts** — dont
 plusieurs **écarts silencieux** entre ce que promet un programme GFA et ce qu'exécute
-l'interpréteur (`MAT` D8', `CEIL`/`CINT` D10, `EVERY`/`AFTER` D11, `SHEL_*(…)` D14,
-`PRINT USING "^^"` D15) — à corriger avant toute fonctionnalité nouvelle (table et
-preuves dans `PLAN.md`).
+l'interpréteur (`MAT` D8′, son ordre de saisie D17, `EVERY`/`AFTER` D11,
+`PRINT USING "^^"` D15, `PRINT #` D18). Quatre écarts de ce genre ont été **corrigés
+le 2026-10-23** (`CEIL`/`CINT` D10, `KEY n,s$` D13, `SHEL_*(…)` D14, `PRINT AT` D16)
+— table, causes et preuves dans `PLAN.md`.
 
 ## Limitations
 
@@ -236,13 +238,13 @@ preuves dans `PLAN.md`).
 | Random I/O (`GET#`/`PUT#`) | Voir la ligne `FIELD` ci-dessous |
 | `BGET` / `BPUT` | Forme acceptée : `BGET #n, addr, count` (vmem). La forme GFA `BGET #n, var` est rejetée et l'aller-retour est décalé d'un octet. Voir PLAN.md **D1** |
 | `FIELD` | **Un seul champ** par instruction : `FIELD #1, 4 AS A$` passe, `FIELD #1, 4 AS A$, 4 AS B$` est rejeté ; l'aller-retour `PUT#`/`GET#` ne restaure pas les variables. `LSET`/`RSET` = simple affectation (pas de padding). Voir PLAN.md **D2/D3** |
-| `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. ⚠️ ces stubs **ne dépilent pas leurs arguments** : `SHEL_FIND` nu rend 1 (valeur documentée) mais `SHEL_FIND(0)` rend **0** et décale la pile de l'expression. Voir PLAN.md **D14** |
-| `CEIL`, `CINT` | **Ne fonctionnent pas, sans la moindre erreur** : `CEIL(2.1)` → `0`, `CINT(7.9)` → `7.9`. `CEIL` n'est pas dans la table du lexer (le mot est traité comme un identifiant), `CINT` n'a aucun cas dans la VM. Utiliser `INT`/`FIX`/`TRUNC` en attendant. Voir PLAN.md **D10** |
+| `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. Depuis le 2026-10-23 ces stubs **dépilent leurs arguments** : `SHEL_FIND` rend 1 avec ou sans argument |
 | `EVERY` / `AFTER` | Syntaxe acceptée, timer armé, **le handler n'est jamais appelé** (aucun callback enregistré auprès de `gfa_events_poll()`, et l'étiquette `GOSUB` est perdue). Aucun son ni message. Voir PLAN.md **D11** |
+| `MAT INPUT` | **Remplit le tableau en ordre colonne alors que ses propres prompts sont en ordre ligne** : sur `DIM m(1,1)`, la valeur saisie sur le prompt `(1,2)` atterrit en `m(1,0)` — une matrice saisie ressort transposée, sans message. `MAT CPY`, `MAT TRANS`, `MAT PRINT` et les accès à indices sont d'accord entre eux, c'est bien `MAT INPUT` qui détonne. Voir PLAN.md **D17** |
+| `PRINT #` | **Écrit un élément par ligne** au lieu d'une ligne par instruction : `PRINT #1, 42; "bonjour"` produit `42\nbonjour\n`, donc `LINE INPUT #1, l$` ne relit que `42`. `;` et `,` sont ignorés (même famille que les zones de `PRINT USING #` non respectées) ; le round-trip avec `INPUT #` fonctionne puisqu'il lit un élément par ligne. Un fichier écrit ici n'est donc pas lisible par un vrai GFA. Voir PLAN.md **D18** |
 | `WAVE` | Rejeté en parse alors que le cahier §8.18 le spécifie (`WAVE canal, enveloppe, forme, periode, duree, freq`) : le runtime sait le faire, le parser n'a pas d'instruction `WAVE`. `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument. Voir PLAN.md **D12** |
-| `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. ⚠️ `KEY 1,"abc"` **affiche `abc`** au lieu de charger le buffer de touches. Voir PLAN.md **D13** |
+| `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |
 | `PRINT USING "^^"` | Le format exposant est rendu **littéralement** : `PRINT USING "##.^^"; 12345` → `12.^^` (attendu : une notation en `E+`). Les autres formats annoncés fonctionnent. Voir PLAN.md **D15** |
-| `PRINT AT` / `LOCATE` | En plus de la séquence ANSI correcte, l'émulateur émet une séquence **VT52** (`ESC Y l c`) que le terminal ignore et dont il affiche les deux octets de paramètre : deux caractères parasites précèdent le texte. Le VT52 étant le protocole natif de l'Atari, la correction est à réserver à la cible MiNT. Voir PLAN.md **D16** |
 | AES / VDI | `APPL_INIT`, `WIND_OPEN`, `FORM_ALERT`, `MENU_*`, `INTIN`, `PTSIN`, `WORK_OUT` : stubs retournant des valeurs factices. `CONTRL` inutilisable en instruction |
 | `W:` / `L:` | Préfixes parsés **sans effet** : la valeur modifiée dans la procédure n'est pas propagée à l'appelant |
 | `RESUME` nu | Rejoue l'instruction fautive : à n'utiliser qu'avec un handler **échappé par un `GOTO`**, sinon boucle infinie. `RESUME NEXT` fonctionne |

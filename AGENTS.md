@@ -30,11 +30,13 @@ build/  (objets .o, dépendances .d)
 tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```
 
-> ⚠️ Un mot-clé **absent de la table de `keywords.c`** (`{"CEIL", TOK_CEIL_TOK}`
-> manque, par exemple) n'est jamais lexé : le `case` correspondant du parser et
-> du runtime devient du **code mort** et l'expression rend `0` sans erreur.
-> C'est le défaut **D10** de `PLAN.md` — vérifier la table avant d'ajouter un
-> `case` à `parser.c` ou `vm_builtin.c`.
+> ⚠️ Un mot-clé **absent de la table de `keywords.c`** n'est jamais lexé : le `case`
+> correspondant du parser et du runtime devient du **code mort** et l'expression rend
+> `0` sans erreur (`{"CEIL", TOK_CEIL_TOK}` a manqué pendant des mois — défaut
+> **D10** de `PLAN.md`, corrigé le 2026-10-23). **`make lint`**
+> (`tools/check_keywords.py`, intégré à `make test-all` et à la CI) bloque désormais
+> tout `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans la table : on
+> n’ajoute pas une exception à `ALLOWLIST` sans une raison écrite.
 
 ## Règles C89 Strictes
 
@@ -83,8 +85,9 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py
+make probe        # ou : python tools/probe_features.py — 118 sondes
 make probe-md     # tableau Markdown pour PLAN.md
+make lint         # ou : python tools/check_keywords.py — 548 tokens (classe D10)
 
 # Suite .bas rejouee sous AddressSanitizer + UBSan. La cible detecte l'absence de
 # libasan/libubsan (cas d'un MinGW-w64 nu) et rend 1 avec la commande d'installation
@@ -114,11 +117,19 @@ make clean    # Nettoie build/
 - **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
   oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
   la sortie (sinon une branche d'erreur muette passerait)
-- État : `make test-all` = **408 assertions C exécutées** (somme des `n/n` des
-  7 suites) + **32 programmes BASIC** (`tests/test_*.bas`), 100 % verts
-  (revérifié 2026-10-22, base `ede7896`). `tests/fatal_stop.bas` est une
-  fixture de `test_fatal.c`, **pas** un test de la boucle `.bas` : il explique
-  le « 33 » que portaient ce fichier et `PLAN.md`
+- État : `make test-all` = **lint** + **408 assertions C exécutées** (somme des `n/n`
+  des 7 suites) + **32 programmes BASIC** (`tests/test_*.bas`), 100 % verts
+  (revérifié 2026-10-23). `tests/fatal_stop.bas` est une fixture de `test_fatal.c`,
+  **pas** un test de la boucle `.bas` : il explique le « 33 » que portaient
+  autrefois ce fichier et `PLAN.md`
+- La sonde sait **injecter l'entrée standard** (7ᵉ élément du tuple de sonde) :
+  `INPUT`, `LINE INPUT`, `INPUT #` et `LINE INPUT #` sont donc prouvés par
+  exécution. `CONIN` y échappe : il lit le clavier console, pas stdin
+- ⚠️ Deux fausses alertes relevées pendant l’audit, toutes deux nées d’un test mal
+  écrit : « `INPUT #1, x, w$` ne marche pas » était faux (mon `OPEN` était bancal —
+  la syntaxe est `OPEN "I", #1, f$`), et `LINE INPUT #` lit bien la ligne brute,
+  virgules comprises. Écrire la sonde AVANT d’affirmer le défaut : c’est elle qui
+  décide, pas la lecture du source.
 - **Sémantique des tableaux (depuis le 2026-10-19)** : `DIM a(n)` couvre les
   indices `base..n` **inclus** (`OPTION BASE 0` → `0..n`, `OPTION BASE 1` → `1..n`) ;
   tout indice hors bornes lève l'**erreur GFA 16** en lecture et en écriture ;
