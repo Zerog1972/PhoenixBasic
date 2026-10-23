@@ -20,7 +20,7 @@
    (ce n'est pas le cas du poste de développement actuel) : la cible et le job CI
    `windows-asan` existent, mais **aucune sortie n'a encore été observée**. À rendre
    bloquant dès la première sortie propre.
-2. **Écarts de sémantique, dans l'ordre : D1 → D2 → D3 → D5 → D4 → D12 → D15 →
+2. **Écarts de sémantique, dans l'ordre : D2 → D3 → D5 → D4 → D12 → D15 →
    D8' (reste).**
    **Fait le 2026-10-23** (sondes basculées de `VAUX-FAUX` à `OK` avec le code) :
    **D10** (`CEIL`/`CINT`), **D13** (`KEY n,s$` charge le tampon au lieu de
@@ -35,20 +35,31 @@
    callback jamais enregistré, l'étiquette écrasée à 0, et surtout rien pour qu'un
    callback C reprenne le fil du bytecode (le handler est donc joué par la boucle
    d'exécution, `PAUSE` et `DELAY` laissent passer les timers).
-   Restent, dans l'ordre : D1 `BGET/BPUT` (syntaxe GFA + décalage d'octet), D2 `FIELD`
-   multi-champs, D3 round-trip random I/O vide, D5 `RESUME` nu (boucle),
+   et, en vérifiant **D1**, deux vrais défauts débusqués sous un faux : **D19**
+   (`EOF(#n)` doit porter sur la **position** du pointeur, pas sur le résultat de la
+   dernière lecture — `feof()` seul faisait faire une itération de trop à un
+   `WHILE NOT EOF(#n)`) et **D20** (`LOC(#n)` rend des **octets** depuis le début du
+   fichier, pas `pos/128 + 1`). **D1 lui-même est retiré** : le manuel GFA 3.5 ne
+   connait que `BGET #i,adr,cnt` (déjà implémentée) et l'aller-retour est exact ; sa
+   reproduction annoncée utilisait une forme d'`OPEN` que l'interpréteur ne connait
+   pas, donc n'avait jamais pu échouer.
+   Restent, dans l'ordre : D2 `FIELD` multi-champs, D3 round-trip random I/O vide,
+   D5 `RESUME` nu (boucle),
    D4 `MAT XCPY`/`MAT NEG`, D12 (handler d'instruction `WAVE` — `BEEP` sans argument
    est conforme au cahier §8.18, ce n'est pas un défaut), D15 (`PRINT USING "^^"`, ou
    le retirer du README), et le solde de **D8'** : produit scalaire × matrice
    (`MAT a = 3 * a()`) et refus net des formes hors cahier (`MAT a = ABS(a())` met la
    matrice à zéro sans erreur). Les 14 formes du cahier 11.2 sont justes depuis ce
-   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`.
+   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`. Même règle hors
+   `MAT` : vérifier la **source de référence** avant d'ouvrir un défaut (manuel
+   GFA-BASIC 3.5, référence citée dans `AGENTS.md`).
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les défauts **ouverts** (D1…D6, D7′, D8′ réduit, D12, D15) et les défauts
-**corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13, D14, D16, D17, D18 le 2026-10-23,
-les quatre premiers ouverts la veille par l'audit « README vs binaire ») sont
+Les défauts **ouverts** (D2…D6, D7′, D8′ réduit, D12, D15 — **D1 retiré : double
+fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
+D14, D16, D17, D18, D19, D20 le 2026-10-23, les quatre premiers ouverts la veille par
+l'audit « README vs binaire ») sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
 sont au nombre de **125** (`make probe`, bloquante en CI) — dont deux en mode

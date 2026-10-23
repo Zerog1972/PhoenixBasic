@@ -6,8 +6,8 @@
 > et en dessous de lui : le code, puis la sortie de `make test-all`.
 >
 > Dernière vérification : **2026-10-23**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
-> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 413 assertions
-> C + 32 programmes `.bas`), `make probe` (exit 0, **128 sondes**) et `make test-san`
+> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 420 assertions
+> C + 32 programmes `.bas`), `make probe` (exit 0, **136 sondes**) et `make test-san`
 > (exit 1 pour cause de `libasan` absente — c'est son comportement documenté).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
 > 19 sondes. Passe du 2026-10-23 : **D10, D13, D14 et D16 sont corrigés**, leurs sondes
@@ -21,7 +21,14 @@
 > La même passe corrige trois causes de **D8'** (aliasing de la cible, base héritée,
 > `MAT READ` et `MAT BASE` qui n’étaient pas câblés) et rend l’erreur 34 à un `READ`
 > qui lisait au-delà des `DATA` au lieu de le dire.
-> Compteur : **10 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
+> Troisième passe du même jour : **D1 était une double fausse alerte** — le manuel GFA
+> 3.5 ne connait que `BGET #i,adr,cnt` (aucune forme à deux arguments) et l'aller-retour
+> est exact octet pour octet. Sa vérification fait en revanche tomber **deux vrais
+> défauts** : **D19** (`EOF(#n)` attendait une lecture échouée au lieu de regarder la
+> position du pointeur) et **D20** (`LOC(#n)` rendait `pos/128 + 1`, convention des
+> BASIC à pages de 128 octets, pas des octets).
+>
+> Compteur : **9 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
 > **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) — **D11** (`EVERY`/`AFTER`) est passé
 > de l'autre côté dans la seconde passe de la journée.
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
@@ -34,8 +41,8 @@
 ## Vue d'ensemble
 
 ```
-mingw32-make test-all      →  exit 0   (413 assertions C exécutées + 32 programmes .bas)
-python tools/probe_features.py → exit 0   (128 sondes, 0 écart doc/binaire)
+mingw32-make test-all      →  exit 0   (420 assertions C exécutées + 32 programmes .bas)
+python tools/probe_features.py → exit 0   (136 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -49,7 +56,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths (**hors `CEIL`/`CINT` → D10**), chaînes (31), bits (8), MAT (**4 formes sur 16 → D8'**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | 🟠 B — moyen | **5 items** | `BITBLT`, `VSETCOLOR`, `BOUNDARY`, `ARECT`, `DRAW(q)` — tokens présents, parser absent |
-| 🔴 Défauts | **10 ouverts** | D1…D6, D7′, D8′ + **D12, D15** (sur les 7 ouverts le 2026-10-22 ; **D10, D11, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **9 ouverts** | D2…D6, D7′, D8′ + **D12, D15** — **D1 retiré le 2026-10-23 : double fausse alerte** (sur les 7 ouverts le 2026-10-22 ; **D10, D11, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -85,7 +92,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-10-23 : 128 sondes, 128 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-10-23 : 136 sondes, 136 cohérentes, 0 écart → exit 0**, et `make lint`
 (548 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -144,6 +151,13 @@ Règles d'écriture de ce document :
    réinjectée. C'est `MAT ONE` sur 2×3, opération non invariante, qui attrape la
    régression (vérifié en la réinjectant). Leçon : **prouver qu'un test échoue avant de
    lui faire confiance** — la même règle que pour une sonde, appliquée aux tests C.
+5. **Un défaut annoncé peut être faux.** D1 (ouvert le 2026-10-22) tenait sur deux
+   affirmations jamais confrontées à une source de référence, et sa « reproduction »
+   utilisait une forme d'`OPEN` que l'interpréteur ne connait pas : elle n'avait jamais
+   pu échouer. La source primaire tranche — ici le **GFA-BASIC 3.5 Interpreter
+   Reference** (ST Format, août 1991), texte intégral : <http://freddo.chez.com/GfaBasic/GFABASIC.TXT>.
+   `make probe` gardant la vérité **mesurée**, c'est ce texte qui garde la vérité
+   **attendue** ; les deux sont nécessaires et ne se remplacent pas.
 
 > Pièges connus de la sonde — à respecter dans tout programme .bas de test :
 > **pas de lignes numérotées** (étiquettes nommées uniquement), **pas de `:`**
@@ -200,8 +214,9 @@ sur une exécution.
 OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST,
 DIR$, DFREE, FSFIRST/FSNEXT/FNAME/FATTR — `tests/test_file.bas`, `test_fsfirst.bas`.
 **BLOAD/BSAVE** : aller-retour vmem vérifié (`BSAVE "f",1000,1010` → `POKE 0` → `BLOAD` → `PEEK(1000)=65` ✅).
-> `BGET`/`BPUT` : forme **`BGET #n, addr, count`** (vmem), pas la forme GFA
-> `BGET #n, var` — et aller-retour décalé d'un octet. Voir **D1**.
+> `BGET`/`BPUT` : forme **`BGET #i,adr,cnt`** (vmem) — **la seule que connaisse le
+> manuel GFA 3.5** — et aller-retour vérifié octet pour octet. **D1**, qui affirmait le
+> contraire sur les deux points, est **retiré** ; voir « Troisième passe » ci-dessous.
 
 ### Mémoire
 vmem 68k big-endian : PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE,
@@ -340,7 +355,6 @@ entre le programme GFA de l'utilisateur et son exécution.
 
 | ID | Symptôme | Reproduction | Cause / piste | Impact |
 |----|----------|--------------|---------------|--------|
-| **D1** | `BGET`/`BPUT` : (a) refuse la syntaxe GFA `BGET #n, var` ; (b) aller-retour décalé d'un octet (`PEEK` → `0 66` au lieu de `65 66`) | `POKE 2000,65 : POKE 2001,66 : BPUT #1,2000,2` puis `BGET #1,2000,2` | `parser.c:1740/1759` exige 3 enfants (`chan, addr, count`) ; le runtime ne restitue pas `count` octets alignés sur `addr` | **Élevé** : le `README` annonce BGET/BPUT implémentés |
 | **D2** | `FIELD #1, 4 AS A$, 4 AS B$` (multi-champs) → erreur de parse | 2 champs | `parser.c:345` ne consomme **qu'un** champ (taille + nom), pas de liste | **Élevé** : tout programme à enregistrements est bloqué |
 | **D3** | Round-trip random I/O perd les données : `FIELD #1,4 AS A$ : A$="ABCD" : PUT #1` puis `GET #1` → `A$` vide | sonde `FIELD` | `gfa_put_channel`/`gfa_get_channel` n'écrivent ni ne lisent le buffer champ dans la variable | **Élevé** (cf. C5) |
 | **D4** | `MAT XCPY(a(),1,1,2)` et `MAT a = NEG(a())` → *Runtime error 15* | sondes | mots-clés lexiqués (`keywords.c:668/671`) mais pas de chemin AST→opcode | Moyen |
@@ -385,6 +399,42 @@ cette table ou de la precedente ne résistaient pas à la relecture du cahier :
   definit `MAT CLR a` et `MAT ONE a` (§11.2), et **ces formes fonctionnent**
   (`CLR` → zeros, `ONE` → identite `1 0 / 0 1`, verifie). Les formes `CON`, `IDENTITY`,
   `NEG` ne sont pas dans le cahier : elles relevent du meme piedge que `ABS` ci-dessus.
+- **`D1` tout entier.** L'affirmation tenait depuis le 2026-10-22 sur deux jambes,
+  jamais confrontées à une source de référence :
+
+  - *« refuse la syntaxe GFA `BGET #n, var` »* — **cette syntaxe n'existe pas**. Le
+    GFA-BASIC 3.5 Interpreter Reference (ST Format, août 1991) donne, sans variante :
+    `BGET  Syntax: BGET #i,adr,cnt  — « Reads from a data channel into an area of
+    memory … 'cnt' bytes are read in and stored in memory starting at address 'adr' »`
+    et `BPUT  Syntax: BPUT #n,adr,cnt`. Le projet implémente **exactement** cette
+    forme : ce qui était noté comme un manque était de la conformité.
+  - *« aller-retour décalé d'un octet (`PEEK` → `0 66`) »* — **le décalage n'existe
+    pas**. Reproduit : `BPUT #1,2000,2` écrit 2 octets (`od` du fichier : `65 66`),
+    `BGET #2,3000,2` les rend `65,66` ; et une lecture `1 puis 2` rend `65` puis
+    `66,67`, ce qui ne peut pas sortir juste si le pointeur avance mal.
+
+  La reproduction elle-même était fautive : la fiche de bug écrivait
+  `OPEN "f" FOR BINARY AS #1`, forme **que l'interpréteur ne connait pas** (GFA ouvre
+  avec `OPEN "O", #1, f$`). Le défaut décrit n'avait donc jamais pu s'exécuter —
+  **une reproduction qu'on n'a pas vue échouer n'est pas une reproduction.**
+
+### Troisième passe du 2026-10-23 — vérifier un défaut avant de le corriger
+
+Vérifier D1 était censé ouvrir un chantier de syntaxe ; ça a clos un défaut et fait
+naître les deux suivants, dans le seul fichier où `BGET` touche le système de fichiers.
+
+| ID | Symptôme **réel** | Cause racine | Correction | Garde |
+|---|---|---|---|---|
+| **D19** | `BGET` consomme exactement les derniers octets, `EOF(#n)` rend encore `0`. Un `WHILE NOT EOF(#n)` fait **une itération de trop** — sur `LINE INPUT`, cette itération remplit la variable d'une ligne vide parasite | `gfa_eof()` ne regardait que `feof()` de la libc, dont le drapeau ne se lève qu'**après** une lecture avoir heurté la fin. Or le manuel dit : « *Determines whether the **file pointer** … is at End Of the File* » — le critère est la **position** | `pos >= size` d'abord, `feof()` en **repli** uniquement (un canal de type périphérique déclare une taille de 0 : rendre `EOF` vrai à la position 0 casserait toute lecture clavier) | 2 sondes (binaire + texte) + 2 assertions C. Résidu assumé et **sondé** : `EOF` sur fichier **vide** regular reste faux d'une lecture, tant que la couche OS ne distingue pas un fichier régulier d'un périphérique |
+| **D20** | `LOC(#n)` rend `1` à l'ouverture, `1` après 200 octets, `1` après 3 octets | `gfa_loc()` calculait `pos/128 + 1` en séquentiel et `pos/reel + 1` en random : la convention des BASIC à **fichiers pages de 128 octets**, importée ici sans source. Le manuel : « *The location is given in number of **bytes** from the start of the file* » | `LOC` rend la position brute en octets, y compris sur un canal random (la numérotation des enregistrements est le rôle de `SEEK`/`RELSEEK`) | 2 sondes + 3 assertions C. Les sondes prennent **200 et 150** exprès : la formule fausse y rend 2 dans les deux cas, donc elle ne peut pas satisfaire la sonde par accident (avec 1 octet, `1/128+1 = 1` et la sonde serait passée en restant fausse) |
+
+**Leçon, et elle est distincte des précédentes.** `make probe` verrouille la vérité
+**mesurée** ; rien dans le projet ne gardait la vérité **attendue**. Les trois passes de
+la journée corrigeaient des écarts entre le README et le binaire ; D1 montrait qu'un
+écart peut aussi être entre le **manuel** et le binaire, ou — comme ici — n'exister que
+entre le manuel et la **fiche de défaut**. D'où la source de référence désormais citée
+dans `AGENTS.md`, et la règle : **avant de corriger, reproduire ; avant de reproduire,
+citer.**
 
 ### D8' en détail : `MAT` forme par forme
 
@@ -581,9 +631,9 @@ d'instruction `WAVE`) →
 | Fichier | À faire | C |
 |---|---|---|
 | `src/runtime/vm_statement.c` | garde `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) | AES/VDI |
-| `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) | alignement `BGET`/`BPUT` (**D1**), buffer champs random I/O (**D3**) |
+| `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) ; `EOF` sur la position du pointeur (**D19**) ; `LOC` en octets (**D20**) | buffer champs random I/O (**D3**) — `BGET`/`BPUT` (**D1**) n'avait rien à corriger |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
-| `src/parser/parser.c` | syntaxe GFA `BGET #n, var` (**D1**), `FIELD` multi-champs (**D2**), `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
+| `src/parser/parser.c` | `FIELD` multi-champs (**D2**), `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
 | `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | `DRAW(q)` (B-5), AES/VDI/SHEL |
 | `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |
@@ -611,7 +661,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **128 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **136 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |
@@ -640,7 +690,8 @@ Deux limites à ne pas oublier :
      **Elle n'a encore jamais produit de sortie** : le poste de développement n'a pas
      `libasan`. Première action utile de ce chantier : l'exécuter une fois sur une
      machine qui a les bibliothèques, et décider de la rendre bloquante.
-2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D1 → D2 → D3 → D5 → D4.**
+2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D2 → D3 → D5 → D4** (D1 retiré :
+   double fausse alerte, voir la troisième passe).
    Une instruction acceptée qui ne fait pas ce qu'elle promet (`MAT a = b() + a()` qui
    rend `5` au lieu de `7`, `CEIL(2.1)` qui rend `0`, `EVERY` qui ne déclenche rien)
    est plus grave qu'une instruction refusée. Les sondes des deux lots sont écrites
