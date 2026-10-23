@@ -86,7 +86,7 @@ jobs:
       # contredit, ou des qu'une fonction annoncee execute ne s'execute plus.
       # Sans cette etape, la documentation a vecoute un mois en annoncant
       # « POLYLINE : fait » alors qu'elle plantait par une erreur de segmentation.
-      - name: Sonde documentation vs executable (86 sondes)
+      - name: Sonde documentation vs executable (113 sondes)
         run: |
           export PATH=/mingw64/bin:$PATH
           make probe

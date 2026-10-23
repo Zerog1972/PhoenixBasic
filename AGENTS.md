@@ -4,26 +4,37 @@
 
 ## Architecture
 
+Arborescence **réelle** (les répertoires ci-dessous sont frères de `runtime/`, ils ne sont **pas** dedans — cf. `INCLUDES` du Makefile) :
+
 ```
-main.c ──┬── lexer/    (token.h, keywords.c/h, lexer.c/h)
-         ├── parser/   (ast.c/h, parser.c/h — LL(1) récursif)
-         ├── codegen/  (codegen.c/h — AST → bytecode)
-         └── runtime/  (runtime.c/h — VM à pile, call stack, erreurs)
-              ├── vm_builtin.c   (opcode OP_CALL_BUILTIN : fonctions intégrées)
-              ├── vm_statement.c (opcodes instructions : PRINT, fichiers, gfx, MAT…)
-              ├── vm_internal.h  (contrat VM_ADV/VM_RET0 entre modules VM)
-              ├── vmem.c         (mémoire virtuelle 68k — PEEK/POKE)
-              ├── memory/   (memory.c — symboles, tableaux, DATA)
-              ├── builtins/ (gfamath.c/h, strings.c/h, matrix.c/h)
-              ├── io/       (files.c/h)
-              ├── events/   (events.c/h — EVERY, AFTER, ON ERROR)
-              ├── sound/    (sound.c/h — BEEP, SOUND)
-              ├── tos/      (tos.c/h — GEMDOS, BIOS, XBIOS)
-              └── graphics/ (gfx.c/h — framebuffer ANSI, sans SDL2)
- utils/os_layer (os_layer.c/h — abstraction fichiers, console, temps)
- build/          (objets .o)
- tests/          (test_*.c, test_*.bas)
+src/
+ ├── main.c         (REPL, éditeur de lignes, exécution d'un fichier .bas)
+ ├── lexer/         (token.h, keywords.c/h, lexer.c/h)
+ ├── parser/        (ast.c/h, parser.c/h — LL(1) récursif)
+ ├── codegen/       (codegen.c/h — AST → bytecode)
+ ├── runtime/       (runtime.c/h — VM à pile, call stack, erreurs)
+ │    ├── vm_builtin.c   (opcode OP_CALL_BUILTIN : fonctions intégrées)
+ │    ├── vm_statement.c (opcodes instructions : PRINT, fichiers, gfx, MAT…)
+ │    ├── vm_internal.h  (contrat VM_ADV/VM_RET0 entre modules VM)
+ │    └── vmem.c/h       (mémoire virtuelle 68k — PEEK/POKE)
+ ├── memory/        (memory.c — symboles, tableaux, DATA)
+ ├── builtins/      (gfamath.c/h, strings.c/h, matrix.c/h, bit_ops.c/h)
+ ├── io/            (files.c/h)
+ ├── events/        (events.c/h — ON ERROR ; timers EVERY/AFTER armés mais
+ │                   non dispatchés : défaut D11 de PLAN.md)
+ ├── sound/         (sound.c/h — BEEP, SOUND)
+ ├── tos/           (tos.c/h — GEMDOS, BIOS, XBIOS)
+ ├── graphics/      (gfx.c/h — framebuffer ANSI, sans SDL2)
+ └── utils/         (os_layer.c/h — abstraction fichiers, console, temps)
+build/  (objets .o, dépendances .d)
+tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```
+
+> ⚠️ Un mot-clé **absent de la table de `keywords.c`** (`{"CEIL", TOK_CEIL_TOK}`
+> manque, par exemple) n'est jamais lexé : le `case` correspondant du parser et
+> du runtime devient du **code mort** et l'expression rend `0` sans erreur.
+> C'est le défaut **D10** de `PLAN.md` — vérifier la table avant d'ajouter un
+> `case` à `parser.c` ou `vm_builtin.c`.
 
 ## Règles C89 Strictes
 
@@ -53,11 +64,14 @@ main.c ──┬── lexer/    (token.h, keywords.c/h, lexer.c/h)
 ```bash
 make          # Compile tout
 make app      # Compile l'émulateur
-make test-all # Tous les tests : 325 assertions C + 33 programmes BASIC (100 %)
+make test-all # Toutes les suites : 408 assertions C + 32 programmes BASIC (100 %)
 make test-os  # Test os_layer uniquement
 make test-rt  # Test runtime uniquement
 make test-lexer  # Test lexer uniquement
 make test-parser # Test parser uniquement
+make test-tos-gfx # Tests TOS + graphique
+make test-print   # Mise en forme PRINT (points-virgules, virgules, zones 16 colonnes)
+make test-fatal   # Semantique FATAL (arret sans ON ERROR, code retour non nul)
 make test-bas    # Programmes BASIC uniquement
 
 # Sous Windows, `make` n'est pas sur le PATH : utiliser `mingw32-make`
@@ -65,7 +79,8 @@ make test-bas    # Programmes BASIC uniquement
 
 # Sonde « documentation vs binaire » : un mini-programme .bas par fonction GFA,
 # chacun portant l'affirmation de PLAN.md (OK / MANquant / STUB / PARTIEL / CRASH /
-# DOIT-ECHOUER / VAUX-FAUX). Exit 1 des que le document et l'executable divergent,
+# DOIT-ECHOUER / VAUX-FAUX, statut POLLUTION pour les emissions parasites).
+# Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
 make probe        # ou : python tools/probe_features.py
@@ -89,13 +104,21 @@ make clean    # Nettoie build/
 
 ## Tests
 
-- **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework externe
+- **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework
+  externe. Sept suites : `test_os` (102 assertions), `test_rt` (183),
+  `test_lex` (39), `test_par` (23), `test_gfx` (42), `test_print` (13),
+  `test_fatal` (6). Chaque suite rend `Resultat : n/n` : **le nombre
+  d'assertions se lit a l'execution**, pas dans le source (un meme appel de
+  macro dans une boucle compte plusieurs fois, et un `grep` de lignes compte
+  aussi les `#define`)
 - **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
   oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
   la sortie (sinon une branche d'erreur muette passerait)
-- État : `make test-all` = 325 assertions C (320 `TEST_ASSERT` + 5
-  `TEST_ASSERT_INT_EQ`) + 33 programmes BASIC, 100 % verts (vérifié 2026-10-19,
-  base `5b1f4f6` + corrections D7/D8/D9)
+- État : `make test-all` = **408 assertions C exécutées** (somme des `n/n` des
+  7 suites) + **32 programmes BASIC** (`tests/test_*.bas`), 100 % verts
+  (revérifié 2026-10-22, base `ede7896`). `tests/fatal_stop.bas` est une
+  fixture de `test_fatal.c`, **pas** un test de la boucle `.bas` : il explique
+  le « 33 » que portaient ce fichier et `PLAN.md`
 - **Sémantique des tableaux (depuis le 2026-10-19)** : `DIM a(n)` couvre les
   indices `base..n` **inclus** (`OPTION BASE 0` → `0..n`, `OPTION BASE 1` → `1..n`) ;
   tout indice hors bornes lève l'**erreur GFA 16** en lecture et en écriture ;

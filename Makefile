@@ -10,7 +10,7 @@ CFLAGS   = -ansi -pedantic-errors -Wall -Wextra -O2
 # --- Dependances d'en-tetes automatiques ------------------------------------
 # -MMD ecrit un .fichier.d a cote de chaque .o, -MP evite l'erreur « No such file
 # or directory » quand un .d reference un en-tete supprime. Avant cela la regle
-# dependait de $(wildcard src/*/*.h) : changer gfx.h recompilait les 19 modules.
+# dependait de $(wildcard src/*/*.h) : changer gfx.h recompilait les 20 modules.
 # Variable separee et non CFLAGS += parce que la CI passe CFLAGS="..." sur la
 # ligne de commande, ce qui rend tout += dans le Makefile inoperant.
 DEPFLAGS = -MMD -MP
@@ -233,7 +233,7 @@ endif
 else
 	@echo "test-san : $(CC) ne fournit ni libasan ni libubsan (constat: $(ASAN_LIB) / $(UBSAN_LIB))."
 	@echo "  Windows / MSYS2 : pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan"
-	@echo "  La CI windows-mingw installe ces paquets et execute cette cible."
+	@echo "  La CI windows-asan installe ces paquets et execute cette cible."
 	@exit 1
 endif
 
