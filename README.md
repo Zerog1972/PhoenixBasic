@@ -18,7 +18,7 @@ make          # compiler l'émulateur
 ## Tests
 
 ```bash
-mingw32-make test-all   # 408 assertions C exécutées (7 suites) + 32 programmes BASIC
+mingw32-make test-all   # 413 assertions C exécutées (7 suites) + 32 programmes BASIC
                       # sous MSYS2 : export PATH=/c/Apps/mingw64/bin:$PATH
                       # (sous cmd.exe, seul `mingw32-make` existe)
 ./build/gfabasic tests/test_if.bas   # un programme de test isolé (IF/THEN/ELSE)
@@ -169,7 +169,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
 | **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en forme `n, pts&()` (⚠️ formes restreintes : voir Limitations) |
 | **Son** | `SOUND ch, freq, dur, vol, env` ✓ ; `BEEP` **nu** ✓ — c'est la signature du cahier §8.18, fréquence et durée relèvent de `SOUND` ; `WAVE canal, env, forme, periode, duree, freq` **rejeté alors que le cahier le spécifie** — voir D12 |
-| **Événements** | ON ERROR, ERROR, ERR, RESUME NEXT, FATAL, PAUSE, DELAY, WAIT ; `EVERY` / `AFTER` sont acceptés et arment le timer mais **le handler ne se déclenche jamais** (D11) ; `ON BREAK` et `ON KEY GOSUB` parsés sans effet (D13) |
+| **Événements** | ON ERROR, ERROR, ERR, RESUME NEXT, FATAL, PAUSE, DELAY, WAIT ; `EVERY` (périodique) et `AFTER` (une seule fois) **déclenchent bien le `GOSUB`** — corrigé le 2026-10-23 : le timer était armé, le callback jamais enregistré, et rien ne permettait à un callback C de reprendre le fil du bytecode ; `PAUSE` et `DELAY` laissent passer les timers ; `ON BREAK` et `ON KEY GOSUB` parsés sans effet (D13) |
 | **Système/TOS** | GEMDOS()/BIOS()/XBIOS()/VDISYS() (26 appels GEMDOS réels, 5 BIOS, 8 XBIOS), SYSTEM/EXEC, SHEL_*, FSFIRST/FSNEXT/FNAME, DIR$, DFREE, KILL, MKDIR, TIMER/DATE$/TIME$/SETTIME, CONIN ; `CONOUTI` et `KEY` **uniquement en instruction** — ce sont des extensions de l'émulateur, le cahier ne les définit pas (`KEYDEF`/`KEYGET`/`KEYTEST` oui, §8.20) ; `KEY n,"chaîne$"` charge le tampon que `KEYGET` relit |
 | **Debug** | TRON, TROFF |
 | **Édition** | LIST avec indentation, EDIT en place (← → Home End Bksp Del), INSERT, DELETE, LOAD/SAVE |
@@ -189,7 +189,7 @@ src/
  ├── memory/        (symboles, tableaux, DATA)
  ├── builtins/      (maths 37/37 depuis D10 ; chaînes 31 ; bits 8/8 ; MAT 4 formes/16)
  ├── io/            (fichiers, BLOAD/BSAVE/BGET/BPUT)
- ├── events/        (ON ERROR ; timers EVERY/AFTER non dispatchés, D11)
+ ├── events/        (ON ERROR ; timers EVERY/AFTER, GOSUB joué par la boucle VM)
  ├── sound/         (BEEP, SOUND)
  ├── tos/           (GEMDOS, BIOS, XBIOS, AES partiel)
  ├── graphics/      (framebuffer ANSI, C89 pur, sans SDL2)
@@ -212,12 +212,14 @@ mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libub
 
 En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
 `ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **11 défauts ouverts** — dont
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **10 défauts ouverts** — dont
 plusieurs **écarts silencieux** entre ce que promet un programme GFA et ce qu'exécute
-l'interpréteur (`MAT` D8′, `EVERY`/`AFTER` D11, `PRINT USING "^^"` D15).
+l'interpréteur (`MAT` D8′, `PRINT USING "^^"` D15).
 
-Six écarts de ce genre ont été **corrigés le 2026-10-23** : `CEIL`/`CINT` (D10),
-`KEY n,s$` (D13), `SHEL_*(…)` (D14), `PRINT AT` (D16), l'**accord entre l'accès à
+Sept écarts de ce genre ont été **corrigés le 2026-10-23** : `CEIL`/`CINT` (D10),
+`KEY n,s$` (D13), `SHEL_*(…)` (D14), `PRINT AT` (D16), **`EVERY`/`AFTER` qui ne rappelaient
+jamais leur handler** (D11 — le timer était armé, le callback jamais enregistré, et rien
+ne permettait à un callback C de reprendre le fil du bytecode), l'**accord entre l'accès à
 indices et les opérations `MAT` sur un tableau 2D** (D17 — un programme qui écrit
 `a(0,1)=2` et fait `MAT PRINT a()` lisait la transposée) et `PRINT #` (D18 — une ligne
 par instruction, `;` colle, `,` zone de 16). S'y ajoutent trois trous de câblage dans
@@ -245,7 +247,7 @@ preuves dans `PLAN.md`.
 | `BGET` / `BPUT` | Forme acceptée : `BGET #n, addr, count` (vmem). La forme GFA `BGET #n, var` est rejetée et l'aller-retour est décalé d'un octet. Voir PLAN.md **D1** |
 | `FIELD` | **Un seul champ** par instruction : `FIELD #1, 4 AS A$` passe, `FIELD #1, 4 AS A$, 4 AS B$` est rejeté ; l'aller-retour `PUT#`/`GET#` ne restaure pas les variables. `LSET`/`RSET` = simple affectation (pas de padding). Voir PLAN.md **D2/D3** |
 | `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. Depuis le 2026-10-23 ces stubs **dépilent leurs arguments** : `SHEL_FIND` rend 1 avec ou sans argument |
-| `EVERY` / `AFTER` | Syntaxe acceptée, timer armé, **le handler n'est jamais appelé** (aucun callback enregistré auprès de `gfa_events_poll()`, et l'étiquette `GOSUB` est perdue). Aucun son ni message. Voir PLAN.md **D11** |
+| `EVERY` / `AFTER` | **Fonctionnels depuis le 2026-10-23** (`EVERY` périodique, `AFTER` une seule fois). Deux bornes à connaître : le `GOSUB` est joué **entre deux instructions** — une instruction longue (tri, `MAT`, lecture) se termine d'abord — et l'appel de timer est **jeté** si le handler est déjà empilé 8 fois, pour qu'un `EVERY` court ne fasse pas déborder la pile. `PAUSE` et `DELAY` laissent passer les timers |
 | `WAVE` | Rejeté en parse alors que le cahier §8.18 le spécifie (`WAVE canal, enveloppe, forme, periode, duree, freq`) : le runtime sait le faire, le parser n'a pas d'instruction `WAVE`. `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument. Voir PLAN.md **D12** |
 | `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |
 | `PRINT USING "^^"` | Le format exposant est rendu **littéralement** : `PRINT USING "##.^^"; 12345` → `12.^^` (attendu : une notation en `E+`). Les autres formats annoncés fonctionnent. Voir PLAN.md **D15** |

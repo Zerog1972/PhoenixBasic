@@ -20,8 +20,8 @@
    (ce n'est pas le cas du poste de développement actuel) : la cible et le job CI
    `windows-asan` existent, mais **aucune sortie n'a encore été observée**. À rendre
    bloquant dès la première sortie propre.
-2. **Écarts de sémantique, dans l'ordre : D1 → D2 → D3 → D11 → D5 → D4 → D12 →
-   D15 → D8' (reste).**
+2. **Écarts de sémantique, dans l'ordre : D1 → D2 → D3 → D5 → D4 → D12 → D15 →
+   D8' (reste).**
    **Fait le 2026-10-23** (sondes basculées de `VAUX-FAUX` à `OK` avec le code) :
    **D10** (`CEIL`/`CINT`), **D13** (`KEY n,s$` charge le tampon au lieu de
    s'afficher), **D14** (stubs `SHEL_*` qui dépilent `argc`), **D16** (`ESC Y`
@@ -30,10 +30,13 @@
    (`PRINT #` : une ligne par instruction, `;` colle, `,` zone de 16), et trois
    causes de **D8'** : aliasing de la cible (`MAT a = a()-b()` lisait des zeros),
    base écrasée à 0 sous `OPTION BASE 1`, `MAT READ`/`MAT BASE` non câblés — plus
-   l'erreur 34 d'un `READ` trop long, rendue en `0` silencieux.
+   l'erreur 34 d'un `READ` trop long, rendue en `0` silencieux, et **D11** (`EVERY`
+   déclenche son `GOSUB`, `AFTER` une seule fois) : trois maillons manquaient — le
+   callback jamais enregistré, l'étiquette écrasée à 0, et surtout rien pour qu'un
+   callback C reprenne le fil du bytecode (le handler est donc joué par la boucle
+   d'exécution, `PAUSE` et `DELAY` laissent passer les timers).
    Restent, dans l'ordre : D1 `BGET/BPUT` (syntaxe GFA + décalage d'octet), D2 `FIELD`
-   multi-champs, D3 round-trip random I/O vide, **D11** (`EVERY`/`AFTER` : timer armé,
-   callback jamais enregistré, étiquette écrasée à 0), D5 `RESUME` nu (boucle),
+   multi-champs, D3 round-trip random I/O vide, D5 `RESUME` nu (boucle),
    D4 `MAT XCPY`/`MAT NEG`, D12 (handler d'instruction `WAVE` — `BEEP` sans argument
    est conforme au cahier §8.18, ce n'est pas un défaut), D15 (`PRINT USING "^^"`, ou
    le retirer du README), et le solde de **D8'** : produit scalaire × matrice
@@ -43,8 +46,8 @@
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les défauts **ouverts** (D1…D6, D7′, D8′ réduit, D11, D12, D15) et les défauts
-**corrigés** (D7…D9 le 2026-10-19 ; D10, D13, D14, D16, D17, D18 le 2026-10-23,
+Les défauts **ouverts** (D1…D6, D7′, D8′ réduit, D12, D15) et les défauts
+**corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13, D14, D16, D17, D18 le 2026-10-23,
 les quatre premiers ouverts la veille par l'audit « README vs binaire ») sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent

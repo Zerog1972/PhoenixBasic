@@ -21,7 +21,7 @@ src/
  ├── builtins/      (gfamath.c/h, strings.c/h, matrix.c/h, bit_ops.c/h)
  ├── io/            (files.c/h)
  ├── events/        (events.c/h — ON ERROR ; timers EVERY/AFTER armés mais
- │                   non dispatchés : défaut D11 de PLAN.md)
+ │                   dispatchés : le GOSUB est joué par la boucle VM)
  ├── sound/         (sound.c/h — BEEP, SOUND)
  ├── tos/           (tos.c/h — GEMDOS, BIOS, XBIOS)
  ├── graphics/      (gfx.c/h — framebuffer ANSI, sans SDL2)
@@ -40,6 +40,15 @@ tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 > 2026-10-23. Leçon générale : quand deux couches affichent le même tableau, la sonde
 > doit **franchir les deux vues sur la même case** ; aucune des deux ne peut
 > autodetecter un désaccord d’ordre.
+>
+> **Le garde-fou mécanique est `tests/test_rt.c` → `test_matrix_layout`** : il écrit par
+> la vue `a(r,c)` et relit par la vue MAT. Il a fallu une opération **non invariante par
+> permutation** — une copie (`MAT CPY`) lit et écrit avec la MEME convention, donc elle
+> reste correcte même quand les deux vues sont d’accord entre elles et fausses vis-à-vis
+> du VM ; une première version du test, bâtie sur `CPY`, a laissé passer une transposée
+> réinjectée. C’est `MAT ONE` sur 2×3 qui attrape la régression (vérifié). La fonction
+> morte `gfa_var_array_get_element` portait d’ailleurs la formule inverse : alignée le
+> 2026-10-23 pour qu’il n’existe plus qu’une convention en tête.
 
 > ⚠️ Un mot-clé **absent de la table de `keywords.c`** n'est jamais lexé : le `case`
 > correspondant du parser et du runtime devient du **code mort** et l'expression rend
@@ -77,7 +86,7 @@ tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```bash
 make          # Compile tout
 make app      # Compile l'émulateur
-make test-all # Toutes les suites : 408 assertions C + 32 programmes BASIC (100 %)
+make test-all # Toutes les suites : 413 assertions C + 32 programmes BASIC (100 %)
 make test-os  # Test os_layer uniquement
 make test-rt  # Test runtime uniquement
 make test-lexer  # Test lexer uniquement
@@ -96,7 +105,7 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py — 125 sondes
+make probe        # ou : python tools/probe_features.py — 128 sondes
 make probe-md     # tableau Markdown pour PLAN.md
 make lint         # ou : python tools/check_keywords.py — 548 tokens (classe D10)
 
@@ -119,7 +128,7 @@ make clean    # Nettoie build/
 ## Tests
 
 - **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework
-  externe. Sept suites : `test_os` (102 assertions), `test_rt` (183),
+  externe. Sept suites : `test_os` (102 assertions), `test_rt` (188),
   `test_lex` (39), `test_par` (23), `test_gfx` (42), `test_print` (13),
   `test_fatal` (6). Chaque suite rend `Resultat : n/n` : **le nombre
   d'assertions se lit a l'execution**, pas dans le source (un meme appel de
@@ -128,7 +137,7 @@ make clean    # Nettoie build/
 - **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
   oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
   la sortie (sinon une branche d'erreur muette passerait)
-- État : `make test-all` = **lint** + **408 assertions C exécutées** (somme des `n/n`
+- État : `make test-all` = **lint** + **413 assertions C exécutées** (somme des `n/n`
   des 7 suites) + **32 programmes BASIC** (`tests/test_*.bas`), 100 % verts
   (revérifié 2026-10-23). `tests/fatal_stop.bas` est une fixture de `test_fatal.c`,
   **pas** un test de la boucle `.bas` : il explique le « 33 » que portaient

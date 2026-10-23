@@ -6,8 +6,8 @@
 > et en dessous de lui : le code, puis la sortie de `make test-all`.
 >
 > Dernière vérification : **2026-10-23**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
-> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 408 assertions
-> C + 32 programmes `.bas`), `make probe` (exit 0, **125 sondes**) et `make test-san`
+> Les trois niveaux de preuve ont été rejoués : `make test-all` (exit 0, 413 assertions
+> C + 32 programmes `.bas`), `make probe` (exit 0, **128 sondes**) et `make test-san`
 > (exit 1 pour cause de `libasan` absente — c'est son comportement documenté).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
 > 19 sondes. Passe du 2026-10-23 : **D10, D13, D14 et D16 sont corrigés**, leurs sondes
@@ -21,8 +21,9 @@
 > La même passe corrige trois causes de **D8'** (aliasing de la cible, base héritée,
 > `MAT READ` et `MAT BASE` qui n’étaient pas câblés) et rend l’erreur 34 à un `READ`
 > qui lisait au-delà des `DATA` au lieu de le dire.
-> Compteur : **11 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
-> **D11** (`EVERY`/`AFTER`), **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`).
+> Compteur : **10 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
+> **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) — **D11** (`EVERY`/`AFTER`) est passé
+> de l'autre côté dans la seconde passe de la journée.
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
 > réécriture (`922a9b3`, `ede7896`).
 > Toutes les lignes « ✅ vérifié » ci-dessous résultent d'une **exécution réelle**
@@ -33,8 +34,8 @@
 ## Vue d'ensemble
 
 ```
-mingw32-make test-all      →  exit 0   (408 assertions C exécutées + 32 programmes .bas)
-python tools/probe_features.py → exit 0   (125 sondes, 0 écart doc/binaire)
+mingw32-make test-all      →  exit 0   (413 assertions C exécutées + 32 programmes .bas)
+python tools/probe_features.py → exit 0   (128 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -48,7 +49,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths (**hors `CEIL`/`CINT` → D10**), chaînes (31), bits (8), MAT (**4 formes sur 16 → D8'**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | 🟠 B — moyen | **5 items** | `BITBLT`, `VSETCOLOR`, `BOUNDARY`, `ARECT`, `DRAW(q)` — tokens présents, parser absent |
-| 🔴 Défauts | **11 ouverts** | D1…D6, D7′, D8′ + **D11, D12, D15** (sur les 7 ouverts le 2026-10-22 ; **D10, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **10 ouverts** | D1…D6, D7′, D8′ + **D12, D15** (sur les 7 ouverts le 2026-10-22 ; **D10, D11, D13, D14, D16 sont corrigés le 2026-10-23**, voir ci-dessous). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -84,7 +85,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-10-23 : 125 sondes, 125 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-10-23 : 128 sondes, 128 cohérentes, 0 écart → exit 0**, et `make lint`
 (548 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -136,7 +137,13 @@ Règles d'écriture de ce document :
    existe par ailleurs. Les sections « Son », « Événements » et « Système / TOS »
    de la version du 2026-10-20 étaient ✅ avec **zéro sonde** : c'est exactement
    comme cela que `WAVE`, `EVERY`, `AFTER`, `KEY(n)` et `CONOUTI(n)` ont pu être
-   annoncés pendant deux mois sans jamais avoir fonctionné (D11 à D13).
+   annoncés pendant deux mois sans jamais avoir fonctionné (D11 à D13). **Et un
+   garde-fou peut être aveugle lui-même** : la première version du test de convention de
+   stockage reposait sur `MAT CPY`, qui lit et écrit avec la MEME convention — une copie
+   est invariante par permutation, donc le test passait même avec la transposée
+   réinjectée. C'est `MAT ONE` sur 2×3, opération non invariante, qui attrape la
+   régression (vérifié en la réinjectant). Leçon : **prouver qu'un test échoue avant de
+   lui faire confiance** — la même règle que pour une sonde, appliquée aux tests C.
 
 > Pièges connus de la sonde — à respecter dans tout programme .bas de test :
 > **pas de lignes numérotées** (étiquettes nommées uniquement), **pas de `:`**
@@ -228,7 +235,7 @@ vmem 68k big-endian : PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE,
 spécifie — aucun handler d'instruction dans `parser.c` → **D12**. `BEEP 440,5` est
 rejeté **lui aussi, mais conformément au cahier** qui définit `BEEP` sans argument.
 **Déclassé également :** `EVERY` et `AFTER` arment le timer mais ne déclenchent
-**jamais** le handler → **D11**.
+**jamais** le handler → **D11**, corrigé dans la seconde passe du même jour.
 ON ERROR/ERROR/ERR/**RESUME NEXT**/FATAL restent vérifiés (`tests/test_onerror.bas`,
 `test_fatal.c` 6/6 : FATAL arrête **sans** appeler ON ERROR, code retour non nul) ;
 TRON/TROFF vérifiés (`RESUME` nu → D5).
@@ -305,12 +312,12 @@ d'initialisation : `DIM t(0) : ERASE t` écrivait un élément hors allocation).
   `DIM z(4)` → `"4"`, `DIM m(1,2)` → `"1,2"`.
 - `ARECT` : oubli dans la liste « non implémentées » du `README.md`, depuis ajoutée.
 
-### Corrigés le 2026-10-23 — quatre des sept défauts ouverts de la veille
+### Corrigés le 2026-10-23 — cinq des sept défauts ouverts de la veille
 
-Les quatre ont été **ouverts hier** par l'audit « README vs binaire », avec leur sonde
+Les cinq ont été **ouverts hier** par l'audit « README vs binaire », avec leur sonde
 écrite **avant** le correctif et décrivant l'état cassé ; la bascule de `VAUX-FAUX` à
-`OK` fait partie du même commit que le code. Les trois restants du lot sont **D11**
-(`EVERY`/`AFTER`), **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`).
+`OK` fait partie du même commit que le code. Les deux restants du lot sont **D12**
+(`WAVE`) et **D15** (`PRINT USING "^^"`).
 
 | ID | Symptôme d'origine | Cause racine (constatée dans le code) | Correction | Régression |
 |----|--------------------|----------------------------------------|------------|------------|
@@ -341,7 +348,6 @@ entre le programme GFA de l'utilisateur et son exécution.
 | **D6** | `W:`/`L:` non reconnus en argument de `OPEN`, et le typage `W:`/`L:` d'un paramètre n'a **aucun effet** (`W:incw(x)` avec `v = v + 1` laisse `x = 5`) | sonde `OPEN W:` ; C7 | Parser : modes d'accès absents ; call frames non typés | **Élevé** : E/S directes et passage typé |
 | **D7'** | `POLYLINE`/`POLYFILL`/`APOLY`/`CURVE` n'acceptent **que** la forme `n, pts&()` ; `POLYLINE 2, 10,10,20,20` n'est pas parsé | sonde `POLYLINE pts sur pile` | La forme « points sur la pile » n'est émise que par la traduction interne de `HLINE` | **Faible** : résidu de D7 ; la forme des programmes GFA courants fonctionne |
 | **D8'** | **reste trois trous dans `MAT`**, après la correction du 2026-10-23 : `MAT XCPY(a(),…)` refuse (= **D4**), `MAT a = 3 * a()` (scalaire × matrice) refuse, et `MAT a = ABS(a())` — forme **hors cahier** — **met la matrice à zéro sans erreur** | sondes `MAT XCPY`, `MAT a = 3 * a()`, `MAT ABS (valeur)` | `XCPY` : pas de chemin AST→opcode ; `3 * a()` : le RHS part en `MAT_OP_SET` avec un scalaire évalué à 0 ; `ABS(a())` : `ABS` étant un mot-clé scalaire, la ligne devient `MAT a = ABS(a)` | **Moyen** : les 14 formes du cahier 11.2 sont justes (mesurées le 2026-10-23) ; ne restent que ces trois-là |
-| **D11** | `EVERY` / `AFTER` sont acceptés, le timer est armé, **le handler ne s'exécute jamais** — aucun son, aucun message, aucun code retour | `EVERY 2 GOSUB t` puis 2000 iterations (~85 ms, soit 17 fois l'intervalle demandé) : `t:` jamais entrée | `vm_statement.c:1196/1203` appelle `gfa_every(ticks, 0)` / `gfa_after(ticks, 0)` : **l'étiquette `GOSUB` n'est pas transmise** (0 en dur) et surtout **`gfa_events_register()` n'est appelée de nulle part**, donc `gfa_events_poll()` (`events.c:236`) trouve `callbacks[GFA_EVENT_EVERY] == NULL` et ne déclenche rien | **Élevé** : un programme piloté par le temps ne fait rien, et n'en dit rien. Ni test `.bas` ni sonde n'utilisait `EVERY`/`AFTER` avant cette passe |
 | **D12** | `WAVE 1,0,3,100,10,440` → **erreur de parse**, alors que le **cahier §8.18 le spécifie** : `WAVE canal, enveloppe, forme, periode, duree, freq` | sonde `WAVE instruction` | `TOK_WAVE` n'a **aucun handler d'instruction** dans `parser.c` : le cas de `vm_builtin.c` (6 paramètres dépilés) est inatteignable | Moyen : le README announce « BEEP, SOUND, WAVE » |
 | **D15** | `PRINT USING "##.^^"; 12345` rend **`12.^^`** (format exposant rendu littéralement) | sonde `D15` (attendu : une notation en `E+`) | le formateur gère `#`, `##.##`, `**`, `$$`, `+`, `-` mais **pas `^`** : le caractère traverse la mise en forme | Moyen : le README liste `^^^^` parmi les formats disponibles |
 
@@ -360,6 +366,7 @@ la sienne, pas la culpabilité du code.
 | **D8′(4)** | `MAT READ a` → **Runtime error 34** sur un programme qui vient de declarer ses `DATA` | deux tables DATA : READ lit `program->data_*` (relevee par `cg_collect_data`), `gfa_matrix_read_data` parcourait `rt->data_*`, **jamais remplie** | `MAT READ` lit la table du bytecode ; `CLEAR` remet desormais le bon curseur a zero | sonde `MAT READ (cahier)` |
 | **D8′(5)** | `MAT BASE = 1` → **Runtime error 15** | `MAT_OP_BASE` n'avait **aucun opcode** : il tombait dans le `else` du codegen et partait en `OP_MAT_CLR` sur une cible inconnue. Le noyau, lui, savait deja regler la base | opcode dedie `OP_MAT_BASE` (206) + valeur poussee sur la pile | sonde `MAT BASE = 1` |
 | **D18** | `PRINT #1, 42; "bonjour"` ecrivait `42\nbonjour\n` | le retour ligne etait **dans** `OP_PRINT_CHAN`, emis donc apres chaque element, et le codegen jetait les separateurs de `PRINT #` | `OP_PRINT_CHAN_NL` et `OP_PRINT_CHAN_ZONE` (204, 205), emis par le codegen comme pour la console : une ligne par instruction, `;` colle (d'une instruction a l'autre), `,` zone de 16 colonnes | trois sondes `D18`, verifiees a la **relecture** (`LINE INPUT #`), pas a l'emission |
+| **D11** | `EVERY` / `AFTER` | Trois maillons manquaient, pas un : (1) `gfa_events_register()` n'était appelée de nulle part, donc `gfa_events_poll()` trouvait `callbacks[GFA_EVENT_EVERY] == NULL` ; (2) l'étiquette `GOSUB` était écrasée à `0` dans `gfa_every(ticks, 0)` ; (3) **rien ne permettait à un callback C de reprendre le fil du bytecode** — un callback ne peut pas « revenir » dans une boucle d'interprétation. Le troisième est le défaut réel, et le seul que la lecture du source ne montrait pas : le module `events` savait QUAND déclencher, jamais COMMENT. Depuis : le callback dépose l'étiquette résolue dans `rt->timer_pending_ip[]` et la boucle d'exécution joue le GOSUB **entre deux instructions** (jamais au milieu, ce qui casserait l'instruction en cours) ; `PAUSE` et `DELAY` pollent aussi, par tranches de 20 ms | Les handlers tournent : `EVERY` se répète, `AFTER` une seule fois, et une étiquette inconnue donne l'erreur 20 au lieu du silence |
 | *(sans ID)* | `DATA 1 : READ x : READ y` rendait `y = 0` en silence | `vm_exec_builtin` rendait `VM_ADV` dans **tous** les cas : l'erreur 34 etait enregistrree puis l'execution reprenait, et la reparation de pile fabriquait le 0 | erreur GFA 34 legee, arret par valeur de retour negative ; `ON ERROR` la capture (`ERR` → 34) | sonde `READ au-dela de DATA` |
 
 **Ce que la sonde a faussement annonce, et qui est retire.** Trois affirmations de
@@ -518,7 +525,8 @@ documentaire, mais ils partagent la cause de D10 et leur `case`
 (`vm_builtin.c:918-919`) est du code mort. **Règle à en tirer** : avant tout `case
 TOK_X` nouveau dans `parser.c` ou `vm_builtin.c`, vérifier que `{"X", TOK_X}` existe.
 
-**2. `EVERY`/`AFTER` (D11) ne sont pas « à finir », ils sont à brancher.** Il manque
+**2. ~~`EVERY`/`AFTER` (D11) ne sont pas « à finir », ils sont à brancher~~ — CORRIGÉ
+le 2026-10-23, et la description ci-dessous sous-estimait le travail.** Il manque
 deux choses, de deux côtés différents : (a) `vm_statement.c` ne transmet pas
 l'étiquette (`gfa_every(ticks, 0)`) ; (b) le runtime n'enregistre jamais de callback,
 alors que le mécanisme de déclenchement existe déjà et est appelé depuis la boucle
@@ -545,8 +553,12 @@ sonde déjà en échec n'est pas doublement marquée.
 **Ordre d'exécution retenu, et où on en est** (du faux silencieux au cosmétique) :
 **D10 ✅** (deux lignes de câblage, deux fausses valeurs tuées) → **D14 ✅** (dépiler
 `argc` dans les cinq stubs) → **D13 ✅** (`KEY n,s$` silencieux, alimente `keybuf`) →
-**D16 ✅** (`ESC Y` sous `#ifdef GFA_TARGET_MINT`) → **D11 ⏳** (brancher callback +
-étiquette — le plus structurel du lot) → **D12 ⏳** (handler d'instruction `WAVE`) →
+**D16 ✅** (`ESC Y` sous `#ifdef GFA_TARGET_MINT`) → **D11 ✅** (callback enregistré,
+GOSUB joué entre deux instructions, `PAUSE`/`DELAY` qui pollent). C'était le plus
+structurel du lot, et le seul dont la cause était **trois défauts** au lieu d'un — dont
+un que la description initiale ne voyait pas : même correctement branché, un callback C
+ne peut pas reprendre le fil d'une boucle d'interprétation. → **D12 ⏳** (handler
+d'instruction `WAVE`) →
 **D15 ⏳** (format `^`, ou le retirer du README).
 
 ## 🟢 Priorité C — 7 items lourds
@@ -574,7 +586,7 @@ sonde déjà en échec n'est pas doublement marquée.
 | `src/parser/parser.c` | syntaxe GFA `BGET #n, var` (**D1**), `FIELD` multi-champs (**D2**), `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**) | `CONTRL`, `SHEL_*`, `MERGE`, `W:`/`L:` (**D6**) |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
 | `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | `DRAW(q)` (B-5), AES/VDI/SHEL |
-| `src/runtime/vm_statement.c` + `src/events/events.c` | transmettre l'étiquette `GOSUB` de `EVERY`/`AFTER` et enregistrer le callback consommé par `gfa_events_poll()` (**D11**) | `ON MENU`, break |
+| `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |
 | `src/utils/os_layer.c` | ✅ fait le 2026-10-23 : `ESC Y` (VT-52) sous `#ifdef GFA_TARGET_MINT` seulement (**D16**) | domaine `__unix__` |
 | formatage `PRINT` (`vm_statement.c`, `tests/test_print.c`) | format `^` (exposant) de `PRINT USING` (**D15**) | — |
 | `src/graphics/gfx.c/h` | `gfx_boundary` (B-4), capture/restaure pour `BITBLT` (B-1) | backend VDI |
@@ -599,7 +611,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **125 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **128 sondes** au 2026-10-23 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |
@@ -628,7 +640,7 @@ Deux limites à ne pas oublier :
      **Elle n'a encore jamais produit de sortie** : le poste de développement n'a pas
      `libasan`. Première action utile de ce chantier : l'exécuter une fois sur une
      machine qui a les bibliothèques, et décider de la rendre bloquante.
-2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D1 → D2 → D3 → D11 → D5 → D4.**
+2. **Écarts sémantiques ensuite : D8' → D10 → D14 → D1 → D2 → D3 → D5 → D4.**
    Une instruction acceptée qui ne fait pas ce qu'elle promet (`MAT a = b() + a()` qui
    rend `5` au lieu de `7`, `CEIL(2.1)` qui rend `0`, `EVERY` qui ne déclenche rien)
    est plus grave qu'une instruction refusée. Les sondes des deux lots sont écrites
