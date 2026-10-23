@@ -908,6 +908,13 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                                         if (c > 0) {
                                             key = c;
                                         } else {
+                                            /* Un PAUSE n'arrete pas le temps : sans
+                                               ce poll, un EVERY programme avant un
+                                               PAUSE 50 ne se declenchait qu'a la fin
+                                               de l'attente, jamais pendant. Le GOSUB
+                                               est joue par la boucle VM juste apres ;
+                                               PAUSE dure sa pleine duree. */
+                                            gfa_events_poll();
                                             os_time_delay(10);
                                             waited += 10;
                                         }
@@ -929,7 +936,17 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                             if (arg1) {
                                 int delay_ms = (int)gfa_value_to_long(arg1);
                                 if (delay_ms < 0) delay_ms = 0;
-                                os_time_delay((os_int32)delay_ms);
+                                /* DELAY est decoupe pour laisser passer les
+                                  timers : un os_time_delay() d'un bloc met
+                                  EVERY et AFTER hors jeu pour toute sa
+                                  duree. 20 ms = un tick GFA, assez fin
+                                  pour ne jamais manquer une fenetre. */
+                                while (delay_ms > 0) {
+                                    int chunk = (delay_ms > 20) ? 20 : delay_ms;
+                                    os_time_delay((os_int32)chunk);
+                                    delay_ms -= chunk;
+                                    gfa_events_poll();
+                                }
                                 if (arg1->owns_string && arg1->data.s) os_mem_free(arg1->data.s);
                                 os_mem_free(arg1);
                             }

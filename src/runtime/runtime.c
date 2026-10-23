@@ -38,6 +38,9 @@
 
 static int execute_instruction(gfa_runtime *rt);
 static int vm_dispatch(gfa_runtime *rt, int r);
+static int vm_timer_event_cb(gfa_event_type type, os_int32 data,
+                             void *user_data);
+static int vm_service_timers(gfa_runtime *rt);
 
 
 /* ------------------------------------------------------------------ */
@@ -66,6 +69,15 @@ gfa_runtime *gfa_runtime_init(void)
     gfa_files_init();
     gfa_events_init();
     vmem_init();  /* memoire virtuelle pour PEEK/POKE/BYTE{}/... */
+
+    /* Les timers EVERY / AFTER vivent dans le module events, mais un timer arme
+       sans callback ne declenche RIEN : gfa_events_poll() trouve
+       callbacks[GFA_EVENT_EVERY] == NULL, sort sans erreur, et le programme
+       poursuit comme si EVERY avait ete ecrit en l'air (defaut D11 de PLAN.md).
+       L'enregistrement est fait ici, apres gfa_events_init() qui remet la table
+       de callbacks a NULL : l'ordre est donc significatif. */
+    gfa_events_register(GFA_EVENT_EVERY, vm_timer_event_cb, rt);
+    gfa_events_register(GFA_EVENT_AFTER, vm_timer_event_cb, rt);
 
     /* Variables reservees */
     {
@@ -196,6 +208,11 @@ int gfa_runtime_execute(gfa_runtime *rt)
         if (!rt->trace_on) {
             gfa_events_poll();
         }
+        /* Un timer peut demander un GOSUB : il est joue ici, jamais dans le
+           callback, pour ne jamais deplacer l'IP au milieu d'une instruction. */
+        if (vm_service_timers(rt)) {
+            continue;
+        }
 
         result = execute_instruction(rt);
         if (result < 0) {
@@ -268,6 +285,105 @@ int gfa_runtime_get_error(gfa_runtime *rt)
  * vm_exec_statement (voir vm_internal.h) en valeur retournee par
  * execute_instruction.
  */
+/*
+ * vm_label_to_ip - Retrotraduit un nom d'etiquette en adresse d'instruction.
+ *
+ * Le codegen ne connait pas les adresses : il note le NOM de l'etiquette
+ * (index dans la table des chaines) et laisse l'execution resoudre. La table
+ * des etiquettes n'est pas separee du programme : une etiquette est un
+ * OP_LABEL, d'ou le scan. C89 oblige, la declaration de `i` est en tete de
+ * bloc ; c'est aussi pour cela que la fonction est exportee via vm_internal.h
+ * au lieu d'etre recopiee dans chaque appelant (trois duplications de ce scan
+ * ont vecu dans vm_statement.c).
+ *
+ * Retourne -1 si l'etiquette est inconnue — l'appelant doit lever
+ * GFA_ERR_LABEL_NOT_FOUND, jamais partir sur l'adresse 0.
+ */
+int vm_label_to_ip(gfa_runtime *rt, int str_idx)
+{
+    int i;
+    const char *target;
+
+    if (rt == NULL || rt->program == NULL) return -1;
+    if (str_idx < 0 || str_idx >= rt->program->str_count) return -1;
+    target = rt->program->strings[str_idx];
+    if (target == NULL) return -1;
+
+    for (i = 0; i < rt->program->length; i++) {
+        int s2 = rt->program->code[i].operand.int_val;
+        const char *lbl = NULL;
+
+        if (rt->program->code[i].opcode != OP_LABEL) continue;
+        if (s2 >= 0 && s2 < rt->program->str_count)
+            lbl = rt->program->strings[s2];
+        if (s2 == str_idx || (lbl != NULL && os_str_iequal(target, lbl)))
+            return i;
+    }
+    return -1;
+}
+
+/*
+ * vm_timer_event_cb - Callback des timers EVERY / AFTER.
+ *
+ * Ne fait que deposer l'etiquette resolue dans la file du runtime : le saut
+ * lui-meme est joue par la boucle d'execution (voir timer_pending_ip,
+ * runtime.h). Un appel periodique ne doit donc jamais modifier rt->ip ici, ce
+ * qui casserait l'instruction en cours.
+ */
+static int vm_timer_event_cb(gfa_event_type type, os_int32 data, void *user_data)
+{
+    gfa_runtime *rt = (gfa_runtime *)user_data;
+
+    (void)type;
+    if (rt == NULL) return 0;
+    if (data < 0) return 0;                    /* etiquette non resolue */
+    if (rt->timer_pending_count >= GFA_TIMER_PENDING_MAX) return 0;
+    rt->timer_pending_ip[rt->timer_pending_count++] = (int)data;
+    return 0;
+}
+
+/*
+ * vm_service_timers - Joue les GOSUB de timer en attente, entre deux
+ * instructions.
+ *
+ * Retourne 1 si le saut a ete fait (l'appelant ne doit pas incrementer l'IP),
+ * 0 sinon. L'adresse de retour est l'instruction qui allait etre executee :
+ * apres le RETURN du handler, elle est executee UNE fois — pas rejouee (ce qui
+ * doublerait un PRINT), pas sautee (ce qui la perdrait).
+ *
+ * La marge de 8 sur la profondeur evite qu'un EVERY court rappelle le handler
+ * pendant qu'il tourne : au-delà, l'evenement est jete au lieu de faire
+ * deborder la pile des appels.
+ */
+static int vm_service_timers(gfa_runtime *rt)
+{
+    int handler_ip;
+    int i;
+    gfa_call_frame *frame;
+
+    if (rt->timer_pending_count <= 0) return 0;
+
+    handler_ip = rt->timer_pending_ip[0];
+    for (i = 0; i + 1 < rt->timer_pending_count; i++)
+        rt->timer_pending_ip[i] = rt->timer_pending_ip[i + 1];
+    rt->timer_pending_count--;
+
+    if (handler_ip < 0 || rt->program == NULL ||
+        handler_ip >= rt->program->length)
+        return 0;
+    if (rt->call_depth >= GFA_MAX_CALL_DEPTH - 8)
+        return 0;
+
+    frame = &rt->call_stack[rt->call_depth++];
+    frame->return_ip   = rt->ip;
+    frame->return_sp   = rt->sp;
+    frame->is_gosub    = 1;
+    frame->proc_index  = 0;
+    frame->saved_count = 0;
+    rt->ip = handler_ip;
+    return 1;
+}
+
 static int vm_dispatch(gfa_runtime *rt, int r)
 {
     if (r < 0) return r;                       /* erreur fatale   */

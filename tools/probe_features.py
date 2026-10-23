@@ -351,26 +351,45 @@ PROBES = [
     ("CINT(7.9) = 7", "D10", ["v = CINT(7.9)", 'IF v = 7 THEN PRINT "CI-OK"',
                               'IF v <> 7 THEN PRINT "CI-FAUX=";v', "END"],
      "CI-OK", "OK"),
-    # =============== D11 : EVERY / AFTER jamais declenches =============
-    # EVERY/AFTER arment le timer (vm_statement.c:1196/1203 ->
-    # gfa_every(ticks, 0)) mais gfa_events_register() n'est appelee de nulle
-    # part : gfa_events_poll() trouve callbacks[GFA_EVENT_EVERY] == NULL, et le
-    # label du GOSUB est de toute facon ecrase a 0. Le handler ne s'execute
-    # donc jamais, sans erreur ni message.
-    # La boucle de 2000 iterations dure ~85 ms soit ~17 fois l'intervalle
-    # demande (EVERY 2 = 2 ticks de 1/200 s = 10 ms) : un handler branche se
-    # declencherait. Elle doit rester courte, la sonde en execute ~100.
+    # =============== D11 : EVERY / AFTER (corrigés le 2026-10-23) ======
+    # Le timer était armé, mais trois maillons manquaient : gfa_events_register()
+    # n'était appelée de nulle part (poll -> callback NULL -> rien), l'étiquette
+    # GOSUB écrasée à 0 dans gfa_every(), et aucun mécanisme pour qu'un callback C
+    # reprenne le fil du bytecode. Désormais : le callback dépose l'étiquette
+    # résolue dans rt->timer_pending_ip[] et la boucle d'exécution joue le GOSUB
+    # entre deux instructions.
+    # La boucle de 2000 iterations dure ~85 ms soit ~8 fois l'intervalle demandé
+    # (EVERY 2 = 2 ticks de 1/200 s = 10 ms). Elle doit rester courte, la sonde en
+    # exécute ~120.
     ("EVERY declenche le handler", "D11", ["EVERY 2 GOSUB t", "x = 0",
                                             "FOR i = 1 TO 2000", "x = x + 1",
                                             "NEXT i", 'PRINT "FIN"', "GOTO f",
                                             "t:", 'PRINT "EV-OK"', "RETURN",
-                                            "f:", "END"], "EV-OK",
-     "VAUX-FAUX"),
+                                            "f:", "END"], "EV-OK", "OK"),
     ("AFTER declenche le handler", "D11", ["AFTER 4 GOSUB a", "x = 0",
                                            "FOR i = 1 TO 2000", "x = x + 1",
                                            "NEXT i", 'PRINT "FIN"', "GOTO f",
                                            "a:", 'PRINT "AF-OK"', "RETURN",
-                                           "f:", "END"], "AF-OK", "VAUX-FAUX"),
+                                           "f:", "END"], "AF-OK", "OK"),
+    # EVERY doit se REPETER (c'est ce qui le distingue d'AFTER) : le marqueur
+    # n'est emis qu'à la deuxième entrée du handler.
+    ("EVERY se repete", "D11", ["c = 0", "EVERY 2 GOSUB t", "x = 0",
+                                "FOR i = 1 TO 2000", "x = x + 1", "NEXT i",
+                                "GOTO f", "t:", "c = c + 1",
+                                'IF c = 2 THEN PRINT "EVR-OK"', "RETURN",
+                                "f:", "END"], "EVR-OK", "OK"),
+    # AFTER n'armé qu'UN seul appel (comportement GFA) : le marqueur n'est emis
+    # que si le handler n'est entré qu'une fois après une durée ~8 fois
+    # supérieure à l'intervalle demandé.
+    ("AFTER une seule fois", "D11", ["c = 0", "AFTER 2 GOSUB a", "x = 0",
+                                     "FOR i = 1 TO 2000", "x = x + 1",
+                                     "NEXT i", 'IF c = 1 THEN PRINT "AF1-OK"',
+                                     "GOTO f", "a:", "c = c + 1", "RETURN",
+                                     "f:", "END"], "AF1-OK", "OK"),
+    # Une étiquette inconnue doit se voir : avant la correction, EVERY partait
+    # vers l'adresse 0 sans que rien ne le signale.
+    ("EVERY label inconnu", "D11", ["EVERY 2 GOSUB perdu", "x = 1", "END"],
+     None, "DOIT-ECHOUER"),
     # =============== D12 : son =========================================
     # SOUND est reel ; BEEP n'est accepte NU qu'aucun argument n'est possible
     # (parser.c:1094 consomme le mot-cle et jette les arguments) ; WAVE n'a

@@ -1186,33 +1186,17 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             {
                 int str_idx = -1;
                 int label_ip = -1;
-                int i;
 
                 if (operand >= 0) {
                     label_ip = operand;
                 } else if (inst->has_operand2
                            && inst->operand2.int_val2 >= 0
                            && rt->program) {
+                    /* Resolue par le meme chemin que EVERY / AFTER : la table
+                       des etiquettes EST le programme (OP_LABEL), et ce scan
+                       etait duplique a trois endroits. */
                     str_idx = inst->operand2.int_val2;
-                    {
-                        const char *target =
-                            (str_idx >= 0 && str_idx < rt->program->str_count)
-                                ? rt->program->strings[str_idx] : NULL;
-                        for (i = 0; i < rt->program->length; i++) {
-                            const char *lbl = NULL;
-                            int s2 = rt->program->code[i].operand.int_val;
-                            if (rt->program->code[i].opcode != OP_LABEL)
-                                continue;
-                            if (s2 >= 0 && s2 < rt->program->str_count)
-                                lbl = rt->program->strings[s2];
-                            if (target != NULL && lbl != NULL
-                                && (s2 == str_idx
-                                    || os_str_iequal(target, lbl))) {
-                                label_ip = i;
-                                break;
-                            }
-                        }
-                    }
+                    label_ip = vm_label_to_ip(rt, str_idx);
                 }
                 rt->error_label = label_ip;
                 rt->on_error_active = (label_ip >= 0) ? 1 : 0;
@@ -1221,16 +1205,56 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             break;
 
         case OP_EVERY:
-            if (rt->sp >= 1) {
+            /* operand = index de chaine de l'etiquette GOSUB. Elle etait
+               ignoree, un 0 etait passe a gfa_every() : le timer partait vers
+               l'adresse 0 — et comme aucun callback n'etait enregistre, il ne
+               se passait meme pas (defaut D11 de PLAN.md). L'etiquette est
+               desormais resolue ici, et l'erreur est lebee si elle manque :
+               un EVERY vers un label inexistant doit se voir. */
+            {
+                int ticks;
+                int label_ip;
+
+                if (rt->sp < 1) break;
                 v1 = gfa_value_pop(rt);
-                if (v1) { gfa_every(gfa_value_to_long(v1), 0); os_mem_free(v1); }
+                ticks = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
+                if (v1 != NULL) os_mem_free(v1);
+
+                label_ip = vm_label_to_ip(rt, (int)operand);
+                if (label_ip < 0) {
+                    if (!runtime_error(rt, GFA_ERR_LABEL_NOT_FOUND, NULL))
+                        return -1;
+                    break;
+                }
+                rt->every_active = 1;
+                rt->every_ticks  = ticks;
+                rt->every_label  = label_ip;
+                gfa_every((os_int32)ticks, label_ip);
             }
             break;
 
         case OP_AFTER:
-            if (rt->sp >= 1) {
+            /* Meme contrat qu'OP_EVERY ; le module events ne declenche AFTER
+               qu'une fois (comportement GFA). */
+            {
+                int ticks;
+                int label_ip;
+
+                if (rt->sp < 1) break;
                 v1 = gfa_value_pop(rt);
-                if (v1) { gfa_after(gfa_value_to_long(v1), 0); os_mem_free(v1); }
+                ticks = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
+                if (v1 != NULL) os_mem_free(v1);
+
+                label_ip = vm_label_to_ip(rt, (int)operand);
+                if (label_ip < 0) {
+                    if (!runtime_error(rt, GFA_ERR_LABEL_NOT_FOUND, NULL))
+                        return -1;
+                    break;
+                }
+                rt->after_active = 1;
+                rt->after_ticks  = ticks;
+                rt->after_label  = label_ip;
+                gfa_after((os_int32)ticks, label_ip);
             }
             break;
 

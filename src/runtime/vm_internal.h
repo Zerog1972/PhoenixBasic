@@ -32,6 +32,13 @@ int runtime_error(gfa_runtime *rt, int code, const char *detail);
 /* Execute OP_CALL_BUILTIN (vm_builtin.c) */
 int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand);
 
+/*
+ * vm_label_to_ip - Adresse d'instruction d'une etiquette, a partir de son
+ * index dans la table des chaines du bytecode. Retourne -1 si l'etiquette
+ * n'existe pas (l'appelant leve GFA_ERR_LABEL_NOT_FOUND).
+ */
+int vm_label_to_ip(gfa_runtime *rt, int str_idx);
+
 /* Execute un opcode instruction (vm_statement.c) */
 int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand);
 

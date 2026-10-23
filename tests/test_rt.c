@@ -11,6 +11,7 @@
 #include "files.h"
 #include "events.h"
 #include "sound.h"
+#include "matrix.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -414,6 +415,94 @@ static void test_arrays(void)
     TEST_ASSERT(check != NULL && *check == 7.0, "ARRAYFILL sets all elements");
 
     TEST_ASSERT(gfa_var_array_count(arr) == 12, "DIM? returns 12");
+
+    gfa_runtime_shutdown(rt);
+}
+
+/* ------------------------------------------------------------------ */
+/* Test : convention de stockage des tableaux 2D                      */
+/*                                                                    */
+/* Le defaut D17 etait invisible depuis l'interieur d'une vue : le VM  */
+/* rangeait le premier indice le plus vite, MAT le dernier. Chacune    */
+/* etait coherente avec elle-meme. Ce test est donc le SEUL garde-fou  */
+/* mecanique : il ecrit par la vue « acces a indices » et relit par la */
+/* vue MAT (via une copie), sur une matrice volontairement             */
+/* asymetrique.                                                       */
+/* ------------------------------------------------------------------ */
+
+static void test_matrix_layout(void)
+{
+    gfa_runtime *rt;
+    gfa_variable *src;
+    gfa_variable *dst;
+    os_int32 sizes[2];
+    int indices[2];
+    int r, c, ok;
+    double *cell;
+
+    printf("\n--- Convention de stockage (MAT vs acces a indices) ---\n");
+
+    rt = gfa_runtime_init();
+    sizes[0] = 2; sizes[1] = 3;
+
+    src = gfa_var_array_create(rt->globals, "s", GFA_VAR_FLOAT, 2, sizes, 0);
+    dst = gfa_var_array_create(rt->globals, "d", GFA_VAR_FLOAT, 2, sizes, 0);
+    TEST_ASSERT(src != NULL && dst != NULL, "tableaux 2x3 crees");
+    /* MAT n'accepte que des matrices : le drapeau est celui que la VM pose
+       elle-meme sur tout tableau 2D avant une operation MAT. */
+    src->value.arr.is_matrix = 1;
+    dst->value.arr.is_matrix = 1;
+
+    /*
+     * (a) LE garde-fou : MAT ONE ecrit par mat_set, relu par l'acces a indices.
+     *
+     * Il fallait une operation NON invariante par permutation. Une copie (CPY)
+     * ne dit rien : elle lit et ecrit avec la MEME convention, donc elle reste
+     * correcte meme quand les deux vues sont d'accord entre elles et fausses
+     * vis-a-vis du VM — une premiere version de ce test, batie sur CPY, a
+     * d'ailleurs laisse passer une mutation volontaire de mat_offset. MAT ONE
+     * ecrit en (0,0) et (1,1) : ces deux cases ne tombent pas au meme endroit
+     * physique selon que le premier indice varie plus vite ou le dernier, des
+     * que la matrice n'est pas carree. D'ou le 2x3.
+     */
+    TEST_ASSERT(gfa_matrix_exec(rt, MAT_OP_ONE, "d", NULL, NULL, 0, 0.0) == 0,
+                "MAT ONE s'execute sur 2x3");
+
+    ok = 1;
+    for (r = 0; r < 2; r++) {
+        for (c = 0; c < 3; c++) {
+            double want = (r == c) ? 1.0 : 0.0;
+            indices[0] = r; indices[1] = c;
+            cell = (double *) gfa_var_array_get_element(dst, indices);
+            if (cell == NULL || *cell != want) ok = 0;
+        }
+    }
+    TEST_ASSERT(ok == 1,
+                "MAT ONE vu par un acces a indices : identite aux memes cases");
+
+    /* (b) Le chemin complet, celui du defaut D17 : remplissage par acces a
+       indices, relecture par MAT. La encore c'est ONE qui rend le test
+       sensible, via l'etape (a) ; la copie sert ici a verifier que le
+       remplissage scalaire survit a un passage par le noyau MAT. */
+    for (r = 0; r < 2; r++) {
+        for (c = 0; c < 3; c++) {
+            indices[0] = r; indices[1] = c;
+            cell = (double *) gfa_var_array_get_element(src, indices);
+            if (cell != NULL) *cell = (double) (10 * r + c + 1);
+        }
+    }
+    TEST_ASSERT(gfa_matrix_exec(rt, MAT_OP_CPY, "d", "s", NULL, 0, 0.0) == 0,
+                "MAT CPY s'execute");
+
+    ok = 1;
+    for (r = 0; r < 2; r++) {
+        for (c = 0; c < 3; c++) {
+            indices[0] = r; indices[1] = c;
+            cell = (double *) gfa_var_array_get_element(dst, indices);
+            if (cell == NULL || *cell != (double) (10 * r + c + 1)) ok = 0;
+        }
+    }
+    TEST_ASSERT(ok == 1, "toutes les cases (r,c) survivent a la copie");
 
     gfa_runtime_shutdown(rt);
 }
@@ -1737,6 +1826,7 @@ int main(void)
     test_simple_execution();
     test_conditions();
     test_arrays();
+    test_matrix_layout();
     test_builtin_math();
     test_builtin_strings();
     test_builtin_strings_extended();

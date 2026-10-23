@@ -515,18 +515,27 @@ void *gfa_var_array_get_element(gfa_variable *var, int *indices)
     if (var->value.arr.data == NULL) return NULL;
     if (indices == NULL) return NULL;
 
-    /* Calculer l'offset lineaire */
-    offset = 0;
-    for (i = 0; i < var->value.arr.num_dims; i++) {
-        os_int32 stride;
-        int j;
+    /*
+     * Convention de stockage UNIQUE, sur tout le projet :
+     * le PREMIER indice varie le plus vite, c'est-a-dire
+     *      offset = i0 + i1*d0 + i2*d0*d1 + ...
+     * Reference : OP_ARRAY_LOAD / OP_ARRAY_STORE (src/runtime/runtime.c) et
+     * mat_offset (src/builtins/matrix.c).
+     *
+     * Cette fonction calculait l'inverse (dernier indice le plus vite). Elle
+     * n'etait appelee par aucun opcode — seulement par les tests —, ce qui la
+     * rendait inoffensive en l'etat et piégeable dans l'avenir : le premier
+     * appelant de bonne foi aurait reintroduit defaut D17 (le programme lisait
+     * la transposee de ce qu'il avait ecrit, sans le moindre message).
+     */
+    {
+        os_int32 stride = 1;
 
-        stride = 1;
-        for (j = i + 1; j < var->value.arr.num_dims; j++) {
-            stride *= var->value.arr.dim_sizes[j];
+        offset = 0;
+        for (i = 0; i < var->value.arr.num_dims; i++) {
+            offset += (os_int32)indices[i] * stride;
+            stride *= var->value.arr.dim_sizes[i];
         }
-
-        offset += (os_int32)indices[i] * stride;
     }
 
     if (offset < 0 || offset >= var->value.arr.total_elements) {

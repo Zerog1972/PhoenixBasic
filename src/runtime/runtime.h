@@ -136,6 +136,12 @@ typedef struct gfa_call_frame {
 
 #define GFA_MAX_CALL_DEPTH 256
 
+/* Nombre maximum de GOSUB de timer en attente. Un EVERY tres court dans une
+   instruction longue (PAUSE, boucle interne) peut produire plusieurs declen-
+   chements avant que la boucle VM ne les joue ; au-dela, l'evenement est
+   jete plutot que de laisser un programme prendre un retard non borne. */
+#define GFA_TIMER_PENDING_MAX 4
+
 /* Taille initiale du buffer de bytecode */
 #define GFA_BYTECODE_INIT_SIZE 1024
 
@@ -416,6 +422,17 @@ typedef struct gfa_runtime {
     int             after_active;
     int             after_ticks;
     int             after_label;
+
+    /* GOSUB demandes par les timers EVERY / AFTER, en attente d'etre joues.
+       Le timer appartient au module events (src/events/events.c) : il sait
+       QUAND declencher, il ne sait pas reprendre le fil du bytecode — un
+       callback C ne peut pas « revenir » dans une boucle d'interpretation.
+       Le callback se contente donc de deposer ici l'etiquette resolue (un IP),
+       et c'est la boucle d'execution qui joue le saut entre deux instructions
+       (defaut D11 de PLAN.md : le timer etait arme, le callback jamais
+       enregistre, et l'etiquette ecrasee a 0). */
+    int             timer_pending_ip[GFA_TIMER_PENDING_MAX];
+    int             timer_pending_count;
 
     /* Trace */
     int             trace_on;
