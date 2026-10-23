@@ -217,6 +217,7 @@ void gfa_close(int channel)
                 g_file_table[i].field_buffer = NULL;
                 g_file_table[i].field_size   = 0;
                 g_file_table[i].field_count  = 0;
+                g_file_table[i].field_total  = 0;
                 g_file_table[i].filename[0]  = '\0';
             }
         }
@@ -239,6 +240,7 @@ void gfa_close(int channel)
     g_file_table[channel].field_buffer = NULL;
     g_file_table[channel].field_size   = 0;
     g_file_table[channel].field_count  = 0;
+    g_file_table[channel].field_total  = 0;
     g_file_table[channel].filename[0]  = '\0';
 }
 
@@ -439,8 +441,18 @@ int gfa_get_channel(int channel, long record_num)
 
     if (gf->record_length <= 0) return -1;
 
-    if (record_num >= 0) {
-        gf->current_record = record_num;
+    /* Les numeros d'enregistrement GFA partent de UN :
+       « GET #n[,r] — 'r' is number of the record to be read (1 to 65535) ».
+       current_record est un index zero (position dans le fichier) : la
+       conversion se fait ICI, a la frontiere. L'implementation oubliait le -1,
+       et « PUT #1,1 » ecrivait a l'offset record_length : un trou en tete de
+       fichier, et LOF(1) = 2 x la taille d'enregistrement apres un seul PUT. */
+    if (record_num > 0) {
+        gf->current_record = record_num - 1;
+    } else if (record_num == 0) {
+        /* GET/PUT #n,0 n'a pas de sens en GFA (plage 1..65535) : on le traite
+           comme un acces sequentiel plutot que de lire hors du fichier. */
+        record_num = -1;
     }
 
     pos = gf->current_record * (long)gf->record_length;
@@ -487,8 +499,12 @@ int gfa_put_channel(int channel, long record_num)
 
     if (gf->record_length <= 0) return -1;
 
-    if (record_num >= 0) {
-        gf->current_record = record_num;
+    /* Meme conversion 1-based que gfa_get_channel : PUT #1,1 ecrit a l'offset
+       ZERO, pas a l'offset record_length. */
+    if (record_num > 0) {
+        gf->current_record = record_num - 1;
+    } else if (record_num == 0) {
+        record_num = -1;
     }
 
     pos = gf->current_record * (long)gf->record_length;
@@ -503,6 +519,30 @@ int gfa_put_channel(int channel, long record_num)
     }
 
     gf->current_record++;
+    return 0;
+}
+
+/*
+ * gfa_record - Positionne le numero du PROCHAIN enregistrement lu ou ecrit.
+ *
+ * Manuel GFA 3.5 : « RECORD #n,r : Sets the number of the next record to be
+ * read or stored with GET or PUT. » Les numeros GFA partent de UN alors que
+ * current_record est un indice zero : la conversion se fait ici, au meme
+ * endroit que pour GET#/PUT#.
+ *
+ * Le mot-cle etait dans la table du lexer, sans case ni ici ni dans le parser :
+ * tout programme qui relit un enregistrement sans le redesigner a chaque GET
+ * etait refuse au parse.
+ */
+int gfa_record(int channel, long record_num)
+{
+    gfa_file *gf = gfa_files_get(channel);
+
+    if (gf == NULL) return 24;                    /* File not open   */
+    if (gf->mode != GFA_FILE_RANDOM) return 50;   /* Not an R-File   */
+    if (record_num < 1) return 48;                /* plage 1..65535  */
+
+    gf->current_record = record_num - 1;
     return 0;
 }
 
@@ -639,29 +679,111 @@ void gfa_name_file(const char *oldname, const char *newname)
 /* FIELD / LSET / RSET                                                */
 /* ------------------------------------------------------------------ */
 
+/*
+ * gfa_field - Declare un champ sur un canal Random.
+ *
+ * Trois regles, toutes lues dans le manuel GFA 3.5 :
+ *   1. la section « num AS svar$ » se REPETE : chaque appel ajoute une
+ *      entree a la table, a la suite de la precedente ;
+ *   2. « the sum of the fields should equal the record length » : la somme est
+ *      verifiee, et un champ qui depasserait l'enregistrement est refuse plutot
+ *      que d'ecrire hors du buffer ;
+ *   3. la somme des champs est verifiee : au-dela de l'enregistrement le champ
+ *      est refuse (48) au lieu d'etre accepte, PUT ecrirait alors au-dela.
+ *
+ * Ce qui N'ETAIT PAS un defaut, et qui a failli rester ecrit dans ce
+ * commentaire : le buffer n'etait pas dimensionne a la taille du premier champ.
+ * `gfa_open` l'alloue deja a `record_len` pour tout canal Random, avant meme le
+ * premier FIELD. Le bloc d'allocation ci-dessous ne sert donc qu'aux canaux
+ * ouverts sans allocation prealable (sequentiel), et la verification a ete
+ * faite en reinjectant l'ancienne formule : le test de taille ne rougeissait
+ * pas, ce qui prouvait qu'il n'y avait rien a reparer de ce cote-la.
+ */
 int gfa_field(int channel, int field_size, const char *field_name)
 {
     gfa_file *gf;
-
-    (void)field_name; /* Le nom est gere par le runtime (variables) */
+    int buf_size;
 
     gf = gfa_files_get(channel);
     if (gf == NULL || (gf->mode != GFA_FILE_RANDOM &&
                        gf->mode != GFA_FILE_INPUT)) {
         return 50; /* Not an R-File */
     }
-
-    if (gf->field_buffer == NULL) {
-        int sz = field_size;
-        if (gf->mode == GFA_FILE_INPUT && sz < 128) sz = 128;
-        gf->field_buffer = (char *)os_mem_alloc((size_t)sz);
-        if (gf->field_buffer == NULL) return 8; /* Out of memory */
-        gf->field_size = sz;
-        memset(gf->field_buffer, 0, (size_t)sz);
+    if (field_size <= 0) {
+        return 48; /* Record length wrong */
     }
 
+    /* Taille du buffer : l'enregistrement entier en Random — cas en pratique
+       deja pourvu par gfa_open, qui alloue a record_len des l'ouverture —,
+       128 octets au minimum en sequentiel. */
+    buf_size = (gf->mode == GFA_FILE_RANDOM && gf->record_length > 0)
+                   ? gf->record_length : 128;
+    if (gf->field_buffer == NULL) {
+        gf->field_buffer = (char *)os_mem_alloc((size_t)buf_size);
+        if (gf->field_buffer == NULL) return 8; /* Out of memory */
+        gf->field_size = buf_size;
+        gf->field_total = 0;
+        gf->field_count = 0;
+        memset(gf->field_buffer, ' ', (size_t)buf_size);
+    }
+
+    if (gf->field_count >= GFA_MAX_FIELDS) {
+        return 48; /* Trop de champs */
+    }
+    if (gf->field_total + field_size > gf->field_size) {
+        /* La somme des champs excederait l'enregistrement : un PUT aurait ecrit
+           hors du buffer. Le manuel dit « should equal » : on refuse le champ de
+           trop, on ne coromp pas la memoire. */
+        return 48;
+    }
+
+    gf->fields[gf->field_count].offset        = gf->field_total;
+    gf->fields[gf->field_count].length        = field_size;
+    gf->fields[gf->field_count].right_justify = 0;
+    gf->fields[gf->field_count].name[0]       = '\0';
+    if (field_name != NULL) {
+        strncpy(gf->fields[gf->field_count].name, field_name,
+                GFA_FIELD_NAME_LEN - 1);
+        gf->fields[gf->field_count].name[GFA_FIELD_NAME_LEN - 1] = '\0';
+    }
     gf->field_count++;
+    gf->field_total += field_size;
     return 0;
+}
+
+int gfa_field_count(int channel)
+{
+    gfa_file *gf = gfa_files_get(channel);
+    return (gf != NULL) ? gf->field_count : 0;
+}
+
+const gfa_field_def *gfa_field_at(int channel, int index)
+{
+    gfa_file *gf = gfa_files_get(channel);
+
+    if (gf == NULL || index < 0 || index >= gf->field_count) return NULL;
+    return &gf->fields[index];
+}
+
+int gfa_field_justify(const char *field_name, int right_justify)
+{
+    int ch, i;
+
+    if (field_name == NULL || field_name[0] == '\0') return -1;
+
+    /* LSET a$ = ... ne nomme pas le canal : GFA rattache la variable au champ
+       qui la declare, ogu qu'il soit. On cherche donc dans tous les canaux. */
+    for (ch = 1; ch < GFA_MAX_CHANNELS; ch++) {
+        gfa_file *gf = gfa_files_get(ch);
+        if (gf == NULL) continue;
+        for (i = 0; i < gf->field_count; i++) {
+            if (os_str_iequal(gf->fields[i].name, field_name)) {
+                gf->fields[i].right_justify = right_justify ? 1 : 0;
+                return 0;
+            }
+        }
+    }
+    return -1;
 }
 
 /*

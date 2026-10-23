@@ -343,6 +343,19 @@ static ast_node *parse_statement(gfa_parser *parser)
                 return node;
             }
         case TOK_FIELD:
+            /*
+             * FIELD #n, len AS var$ [, len AS var$]...   (manuel GFA 3.5)
+             *
+             * La forme mono-champ etait seule acceptee : tout programme a
+             * enregistrements — c'est-a-dire tout programme qui SERVE de FIELD —
+             * etait bloque des la deuxieme declaration (defaut D2 de PLAN.md).
+             *
+             * Forme transmise au runtime : [canal, taille1, nom1, taille2,
+             * nom2, ...], donc argc = 1 + 2 * nombre_de_champs. Le runtime
+             * enregistre les champs dans l'ordre ecrit, ce qui est exactement la
+             * regle du manuel : chaque section prend la suite de la precedente
+             * dans l'enregistrement.
+             */
             {
                 ast_node *node;
                 gfa_lexer_next(parser->lexer);  /* FIELD */
@@ -351,38 +364,94 @@ static ast_node *parse_statement(gfa_parser *parser)
                 if (gfa_lexer_current_token(parser->lexer) == TOK_HASH)
                     gfa_lexer_next(parser->lexer);
                 ast_add_arg(node, parse_expression(parser));  /* canal */
-                if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA)
+
+                for (;;) {
+                    if (gfa_lexer_current_token(parser->lexer) != TOK_COMMA)
+                        break;
                     gfa_lexer_next(parser->lexer);
-                ast_add_arg(node, parse_expression(parser));  /* taille */
-                if (gfa_lexer_current_token(parser->lexer) == TOK_IDENTIFIER &&
-                    parse_ident_is(parser->lexer->current.value.ident_name,
-                                   "AS"))
-                    gfa_lexer_next(parser->lexer);  /* AS */
-                if (gfa_lexer_current_token(parser->lexer) == TOK_IDENTIFIER) {
+
+                    /* « 4 AS a$ » : une taille, puis la variable champ. */
+                    ast_add_arg(node, parse_expression(parser));  /* taille */
+
+                    if (gfa_lexer_current_token(parser->lexer) == TOK_IDENTIFIER
+                        && parse_ident_is(
+                               parser->lexer->current.value.ident_name, "AS")) {
+                        gfa_lexer_next(parser->lexer);           /* AS */
+                    }
+                    if (gfa_lexer_current_token(parser->lexer) != TOK_IDENTIFIER) {
+                        /* « FIELD #1, 4 » sans variable champ : rien a
+                         * declarer. On laisse la place vide dans la liste des
+                         * arguments — le runtime ignorera un champ sans nom —
+                         * plutot que de devorer l'expression suivante, qui
+                         * n'appartient plus a FIELD. */
+                        ast_add_arg(node, ast_create_str(AST_ASSIGN, ""));
+                        break;
+                    }
                     ast_add_arg(node, ast_create_str(AST_ASSIGN,
                         parser->lexer->current.value.ident_name));
                     gfa_lexer_next(parser->lexer);
                 }
                 return node;
             }
-        case TOK_LSET: case TOK_RSET:
+        case TOK_RECORD:
+            /*
+             * RECORD #n,r   (manuel GFA 3.5) : « Sets the number of the next
+             * record to be read or stored with GET or PUT. »
+             *
+             * Le mot-cle etait dans la table du lexer mais n'avait aucun case :
+             * le programme qui s'en servait — c'est-a-dire tout programme qui
+             * relit un enregistrement sans le redesigner a chaque GET — etait
+             * refuse au parse. Forme transmise : [canal, numero].
+             */
             {
-                /* LSET/RSET var$ = expr : assignation simple
-                   (l'alignement ne s'applique qu'avec FIELD) */
-                ast_node *ident, *assign;
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);   /* RECORD */
+                node = ast_create(AST_CALL);
+                node->value.int_val = (long)TOK_RECORD;
+                if (gfa_lexer_current_token(parser->lexer) == TOK_HASH)
+                    gfa_lexer_next(parser->lexer);
+                ast_add_arg(node, parse_expression(parser));   /* canal */
+                if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA)
+                    gfa_lexer_next(parser->lexer);
+                ast_add_arg(node, parse_expression(parser));   /* numero */
+                return node;
+            }
+
+        case TOK_LSET: case TOK_RSET:
+            /*
+             * LSET var$ = expr   « Puts the 'string' in the string variable
+             *                      'var' justified to the left »
+             * RSET var$ = expr   « Moves a string expression, right justified
+             *                      to a string »
+             *
+             * L'implementation ne faisait qu'une affectation : le champ de
+             * l'enregistrement n'etait jamais rempli, et PUT# ecrivait donc un
+             * buffer vide (l'illusion venait de ce que la variable, elle, avait
+             * bien sa valeur). Desormais l'appel passe au runtime, qui fait LES
+             * DEUX : affecte la variable (PRINT a$ doit rendre la valeur) et
+             * memorialise la justification appliquee au champ au PUT# suivant.
+             *
+             * Forme transmise : [nom$, valeur].
+             */
+            {
+                ast_node *node;
+                int is_right = (gfa_lexer_current_token(parser->lexer) ==
+                                TOK_RSET) ? 1 : 0;
                 gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_CALL);
+                node->value.int_val = is_right ? (long)TOK_RSET
+                                               : (long)TOK_LSET;
                 if (gfa_lexer_current_token(parser->lexer) == TOK_IDENTIFIER) {
-                    ident = ast_create_ident(AST_ASSIGN,
-                        parser->lexer->current.value.ident_name);
+                    ast_add_arg(node, ast_create_str(AST_ASSIGN,
+                        parser->lexer->current.value.ident_name));
                     gfa_lexer_next(parser->lexer);
                     if (gfa_lexer_current_token(parser->lexer) == TOK_EQ) {
                         gfa_lexer_next(parser->lexer);
-                        assign = ast_create(AST_ASSIGN);
-                        assign->left = ident;
-                        assign->left->right = parse_expression(parser);
-                        return assign;
+                        ast_add_arg(node, parse_expression(parser));
+                        return node;
                     }
                 }
+                ast_free(node);
                 return ast_create_int(AST_CALL, 0);
             }
         case TOK_SGET: case TOK_SPUT:

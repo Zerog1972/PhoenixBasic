@@ -1048,7 +1048,33 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     channel = (int)gfa_value_to_long(vc);
                     fname = (vf->type == GFA_VAL_STRING && vf->data.s) ? vf->data.s : "";
                     reclen = vr ? (int)gfa_value_to_long(vr) : 0;
-                    gfa_open(mode_str, channel, fname, reclen);
+                    /* Le code de retour de gfa_open() etait JETE (ligne 1051
+                       de la version corrigee du 2026-10-23). C'est la moitie du
+                       defaut D3 : « OPEN "R" » s'appuyait sur « r+b », qui ne
+                       peut pas creer, echouait sur tout fichier neuf, et le
+                       programme poursuivait sur un canal ferme — FIELD, PUT#
+                       et GET# rendant alors des erreurs que personne ne
+                       regardait. Le round-trip « marchait » parce que la
+                       variable du LSET gardait sa valeur.
+
+                       Les codes de gfa_open() sont deja des numeros d'erreur
+                       GFA (21, 22, 23, 48, 49, 50) sauf -33, qui est un code
+                       GEMDOS « fichier absent » : a convertir. */
+                    {
+                        int orc = gfa_open(mode_str, channel, fname, reclen);
+                        if (orc != 0) {
+                            int ecode = (orc == -33)
+                                            ? GFA_ERR_EMU_FILE_NOT_FOUND
+                                            : orc;
+                            if (!runtime_error(rt, ecode, NULL)) {
+                                if (vm) os_mem_free(vm);
+                                if (vc) os_mem_free(vc);
+                                if (vf) os_mem_free(vf);
+                                if (vr) os_mem_free(vr);
+                                return -1;
+                            }
+                        }
+                    }
                 }
                 if (vm) os_mem_free(vm);
                 if (vc) os_mem_free(vc);

@@ -41,6 +41,32 @@ typedef enum {
 } gfa_file_mode;
 
 /*
+ * gfa_field_def - Un champ declare par FIELD #n, len AS var$.
+ *
+ * Le manuel GFA 3.5 definit FIELD ainsi :
+ *   « FIELD #n,num AS svar$ [,num AS svar$,...] »
+ *   « The section 'num AS svar$' CAN BE REPEATED if the record is to be
+ *    divided into several fields. The sum of the fields should equal the
+ *    record length. »
+ * Un champ occupe donc [offset, offset+length[ dans l'enregistrement, les
+ * declarations se succedant dans l'ordre ecrit.
+ *
+ * `right_justify` n'est pas une donnee de FIELD : c'est la derniere justification
+ * utilisee par LSET (gauche) ou RSET (droite) sur ce champ, que PUT applique en
+ * comblant de la espace. Le manuel ne justifie rien a la declaration — c'est
+ * l'instruction qui le fait.
+ */
+#define GFA_MAX_FIELDS      32
+#define GFA_FIELD_NAME_LEN  32
+
+typedef struct {
+    int  offset;
+    int  length;
+    int  right_justify;
+    char name[GFA_FIELD_NAME_LEN];
+} gfa_field_def;
+
+/*
  * gfa_file - Descripteur de fichier GFA.
  */
 typedef struct {
@@ -51,10 +77,17 @@ typedef struct {
     int           record_length;   /* Longueur d'enregistrement (mode R)*/
     long          current_record;  /* Enregistrement courant (mode R)   */
 
-    /* Buffer FIELD pour le mode Random */
+    /* Buffer FIELD du mode Random, alloue par gfa_open() a la taille de
+       L'ENREGISTREMENT (record_len). Invariant, pas une correction : une cause
+       « le buffer est dimensionne a la taille du premier champ, PUT/GET y
+       ecrivent record_length octets » a ete ecrite ici, puis VERIFIEE FAUSSE en
+       reinjectant l'ancienne formule — le test de taille ne rougeissait pas,
+       parce que gfa_open allouait deja avant le premier FIELD. */
     char         *field_buffer;    /* Buffer FIELD                      */
     int           field_size;      /* Taille du buffer FIELD            */
     int           field_count;     /* Nombre de champs FIELD definis    */
+    int           field_total;     /* Somme des tailles declarees       */
+    gfa_field_def fields[GFA_MAX_FIELDS];
 
     /* Colonne d'impression courante, pour les virgules de PRINT #.
        Un fichier n'a pas d'ecran : c'est l'emplacement ecrit qui fait foi,
@@ -223,6 +256,31 @@ void gfa_name_file(const char *oldname, const char *newname);
  * Retourne 0 si succes, code d'erreur sinon.
  */
 int gfa_field(int channel, int field_size, const char *field_name);
+
+/*
+ * gfa_field_count - Nombre de champs declares sur ce canal.
+ */
+int gfa_field_count(int channel);
+
+/*
+ * gfa_record - Fixe le numero du prochain enregistrement (RECORD #n,r).
+ * Rend 0, 24 (canal ferme), 50 (canal non Random) ou 48 (numero < 1).
+ */
+int gfa_record(int channel, long record_num);
+
+/*
+ * gfa_field_at - Description du ieme champ, ou NULL hors plage.
+ * Le runtime s'en sert pour emballer les variables dans le buffer avant PUT#
+ * et les deballer apres GET# : les variables du VM ne sont visibles que de lui.
+ */
+const gfa_field_def *gfa_field_at(int channel, int index);
+
+/*
+ * gfa_field_justify - Mémorise la justification (0 = LSET, 1 = RSET) du champ
+ * nomme, sur tous les canaux ouverts. Retourne 0 si le champ est connu,
+ * -1 sinon (LSET/RSET sur une variable simple reste alors une affectation).
+ */
+int gfa_field_justify(const char *field_name, int right_justify);
 
 /*
  * gfa_field_buffer - Retourne le buffer FIELD du canal donne.

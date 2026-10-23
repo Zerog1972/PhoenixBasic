@@ -492,6 +492,131 @@ PROBES = [
                                         'IF LEN(l$) = 17 THEN PRINT "ZQ-OK"',
                                         'PRINT "ZQ=";LEN(l$)', 'KILL "w.tmp"',
                                         "END"], "ZQ-OK", "OK"),
+    # ====== D2 / D3 : enregistrements directs (CORRIGES) ======
+    # Le manuel (ST Format, aout 1991) est complet sur le sujet :
+    #   OPEN  « OPEN mode$,#n,name$[,len] » — « 'R' stands for random access
+    #         file ... The expression 'len' is used only with Random Access mode »
+    #   FIELD « FIELD #n,num AS svar$ [,num AS svar$,...] » — « The section
+    #         'num AS svar$' CAN BE REPEATED if the record is to be divided into
+    #         several fields. The sum of the fields should equal the record length »
+    #   GET#  « GET #n[,r] » / PUT# « PUT #n[,r] » — r = numero d'enregistrement
+    #   LSET  « Puts the 'string' in the string variable 'var' justified to the
+    #         left » / RSET « right justified »
+    # Mesure du 2026-10-23, trois causes emboitees :
+    #   1. OS_FMODE_RANDOM = « r+b », qui NE PEUT PAS creer : OPEN "R" echoue
+    #      sur tout fichier neuf, donc sur tout programme qui debute ;
+    #   2. vm_statement.c:1051 JETTE la valeur de retour de gfa_open() : le
+    #      programme ne sait jamais que le canal est ferme ;
+    #   3. le parser ne consomme qu'un champ (D2), et LSET/RSET sont de simples
+    #      affectations : le round-trip « marche » parce que la variable garde
+    #      sa valeur, pas parce que l'enregistrement a traverse le disque.
+    #   4. et une cause ECRITE puis VERIFIEE FAUSSE : « gfa_field alloue le
+    #      buffer a la taille du premier champ, PUT/GET y ecrivent record_length
+    #      octets -> depassement de tas ». gfa_open alloue deja a record_len avant
+    #      le premier FIELD ; reinjecter la formule ne faisait rougeir aucun test.
+    #      Consignee ici parce que c'est exactement le piege de D1 : une cause lue
+    #      dans le source n'est pas une cause mesuree.
+    # Toutes ces sondes sont MANquant aujourd'hui : elles rougeaient en OK
+    # avec le correctif.
+    ("FIELD multi-champs", "D2-D3", ['f$ = "f2.tmp"',
+                                     'OPEN "R", #1, f$, 12',
+                                     'FIELD #1, 4 AS a$, 4 AS b$, 4 AS c$',
+                                     'LSET a$ = "AAAA"', 'LSET b$ = "BBBB"',
+                                     'LSET c$ = "CCCC"', 'PUT #1, 1',
+                                     'LSET a$ = ""', 'LSET b$ = ""',
+                                     'LSET c$ = ""', 'GET #1, 1',
+                                     'IF a$ = "AAAA" AND b$ = "BBBB" AND c$ = "CCCC" THEN PRINT "FL-OK"',
+                                     'PRINT "FL=[";a$;"][";b$;"][";c$;"]"',
+                                     'CLOSE #1', 'KILL f$', "END"], "FL-OK",
+     "OK"),
+    # OPEN "R" sur un fichier inexistant DOIT le creer : sans cela, aucun
+    # programme a enregistrements ne peut ecrire sa premiere donnee.
+    ("OPEN R cree le fichier", "D2-D3", ['f$ = "f3.tmp"',
+                                         'OPEN "R", #1, f$, 8',
+                                         'FIELD #1, 8 AS a$',
+                                         'LSET a$ = "12345678"', 'PUT #1, 1',
+                                         'CLOSE #1',
+                                         'IF EXIST(f$) = -1 THEN PRINT "EC-OK"',
+                                         'PRINT "EC=";EXIST(f$)', 'KILL f$',
+                                         "END"], "EC-OK", "OK"),
+    # L'enregistrement doit etre sur le disque, pas dans la memoire du run :
+    # on referme, on rouvre en lectureseqentielle et on relit les octets
+    # bruts. C'est la seule facon, pour une sonde mono-programme, de prouver
+    # la persistance.
+    ("PUT# ecrit sur disque", "D2-D3", ['f$ = "f4.tmp"',
+                                        'OPEN "R", #1, f$, 4',
+                                        'FIELD #1, 4 AS a$',
+                                        'LSET a$ = "ABCD"', 'PUT #1, 1',
+                                        'CLOSE #1',
+                                        'OPEN "I", #2, f$',
+                                        'BGET #2,4000,4', 'CLOSE #2',
+                                        'IF PEEK(4000) = 65 AND PEEK(4003) = 68 THEN PRINT "DS-OK"',
+                                        'PRINT "DS=";PEEK(4000);",";PEEK(4003)',
+                                        'KILL f$', "END"], "DS-OK", "OK"),
+    # PUT #1 doit produire exactement record_length octets.
+    ("LOF apres PUT#", "D2-D3", ['f$ = "f5.tmp"',
+                                 'OPEN "R", #1, f$, 12',
+                                 'FIELD #1, 6 AS a$, 6 AS b$',
+                                 'LSET a$ = "123456"', 'LSET b$ = "abcdef"',
+                                 'PUT #1, 1', 'PRINT "LF=";LOF(1)',
+                                 'IF LOF(1) = 12 THEN PRINT "LF-OK"',
+                                 'CLOSE #1', 'KILL f$', "END"], "LF-OK",
+     "OK"),
+    # GET #n, r relit l'enregistrement r, pas le suivant.
+    ("GET #n,2 relit le 2e", "D2-D3", ['f$ = "f6.tmp"',
+                                       'OPEN "R", #1, f$, 8',
+                                       'FIELD #1, 4 AS a$, 4 AS b$',
+                                       'LSET a$ = "PREM"', 'LSET b$ = "IER"',
+                                       'PUT #1, 1', 'LSET a$ = "DEUX"',
+                                       'LSET b$ = "EME"', 'PUT #1, 2',
+                                       'LSET a$ = ""', 'LSET b$ = ""',
+                                       'GET #1, 2',
+                                       'IF a$ = "DEUX" THEN PRINT "G2-OK"',
+                                       'PRINT "G2=[";a$;"][";b$;"]"',
+                                       'CLOSE #1', 'KILL f$', "END"], "G2-OK",
+     "OK"),
+    # RECORD #n,r replace le curseur : sans lui, relire le premier
+    # enregistrement impose de le redonner a chaque GET. Avant le correctif du
+    # 2026-10-23, cette sonde etait PARSE_ERR (le mot-cle etait dans la table du
+    # lexer, sans case ni dans le parser ni dans le runtime) — mesure avant
+    # d'implementer, meme regle que pour les six sondes du dessus.
+    ("RECORD replace le curseur", "D2-D3", ['f$ = "f9.tmp"',
+                                            'OPEN "R", #1, f$, 4',
+                                            'FIELD #1, 4 AS a$',
+                                            'LSET a$ = "AAAA"', 'PUT #1, 1',
+                                            'LSET a$ = "BBBB"', 'PUT #1, 2',
+                                            'LSET a$ = ""',
+                                            'RECORD #1, 1', 'GET #1',
+                                            'IF a$ = "AAAA" THEN PRINT "RC-OK"',
+                                            'PRINT "RC=[";a$;"]"',
+                                            'CLOSE #1', 'KILL f$', "END"],
+     "RC-OK", "OK"),
+
+    # LSET = justification a GAUCHE dans le champ : « AB » dans un champ de 4
+    # octets ecrit « A B espace espace » sur le disque.
+    ("LSET justifie a gauche", "D2-D3", ['f$ = "f7.tmp"',
+                                         'OPEN "R", #1, f$, 4',
+                                         'FIELD #1, 4 AS a$',
+                                         'LSET a$ = "AB"', 'PUT #1, 1',
+                                         'CLOSE #1',
+                                         'OPEN "I", #2, f$', 'BGET #2,4000,4',
+                                         'CLOSE #2',
+                                         'IF PEEK(4002) = 32 AND PEEK(4000) = 65 THEN PRINT "LJ-OK"',
+                                         'PRINT "LJ=";PEEK(4000);",";PEEK(4002)',
+                                         'KILL f$', "END"], "LJ-OK", "OK"),
+    # RSET = justification a DROITE : « AB » dans un champ de 4 -> deux espaces
+    # puis A B.
+    ("RSET justifie a droite", "D2-D3", ['f$ = "f8.tmp"',
+                                         'OPEN "R", #1, f$, 4',
+                                         'FIELD #1, 4 AS a$',
+                                         'RSET a$ = "AB"', 'PUT #1, 1',
+                                         'CLOSE #1',
+                                         'OPEN "I", #2, f$', 'BGET #2,4000,4',
+                                         'CLOSE #2',
+                                         'IF PEEK(4000) = 32 AND PEEK(4003) = 66 THEN PRINT "RJ-OK"',
+                                         'PRINT "RJ=";PEEK(4000);",";PEEK(4003)',
+                                         'KILL f$', "END"], "RJ-OK", "OK"),
+
     # =============== D1 : BGET / BPUT — VERIFIE le 2026-10-23 ==========
     # PLAN.md pretendait D1 double : (a) la « forme GFA » BGET #n, var refusee,
     # (b) aller-retour decale d'un octet (PEEK -> « 0 66 » au lieu de 65 66).

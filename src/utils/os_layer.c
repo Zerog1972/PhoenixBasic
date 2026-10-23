@@ -435,6 +435,20 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
     }
 
     fp = fopen(name, c_mode);
+    /*
+     * GFA « OPEN "R", #n, nom$, len » doit pouvoir CREER le fichier.
+     * OS_FMODE_RANDOM est « r+b », qui refuse un fichier qui n'existe pas
+     * encore : tout programme a enregistrements echouait donc des sa premiere
+     * ecriture — et comme l'appelant ignorait le code d'erreur, le canal
+     * restait ferme sans que personne ne le sache (defaut D3 de PLAN.md).
+     *
+     * Le repli ne detruit rien : il n'est tente QUE parce que r+b a echoue,
+     * donc qu'il n'y a rien a lire. Un fichier existant a deja ete ouvert par
+     * la premiere tentative.
+     */
+    if (fp == NULL && gfa_mode == OS_GFAMODE_RANDOM) {
+        fp = fopen(name, OS_FMODE_UPDATE);
+    }
     if (fp == NULL) {
         g_last_error = OS_ERR_FILE_NOT_FOUND;
         return NULL;

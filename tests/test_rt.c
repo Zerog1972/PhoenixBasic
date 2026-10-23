@@ -1514,6 +1514,49 @@ static void test_io(void)
         gfa_kill("test_pos.tmp");
     }
 
+    /*
+     * D2 et D3, trouves en mesurant l'aller-retour random le 2026-10-23.
+     *
+     * Trois assertions ici : la table de champs (le manuel autorise a repeter
+     * « num AS svar$ »), la taille du buffer, et la somme des champs (le manuel
+     * dit « should equal the record length » : au-dela, PUT ecrirait au-dela du
+     * buffer, donc on refuse le champ).
+     *
+     * La deuxieme n'est pas une regression : elle a ete ecrite comme telle,
+     * puis testee en reinjectant l'ancienne formule de dimensionnement — le test
+     * ne rougeissait pas, parce que gfa_open alloue deja le buffer a
+     * record_len. Elle reste : c'est un invariant que PUT/GET dependent, et il
+     * etait jusque-la assure sans qu'aucun test ne le nomme.
+     */
+    {
+        const gfa_field_def *fd;
+        int bsz;
+
+        gfa_open("R", 4, "test_r.tmp", 8);
+        TEST_ASSERT(gfa_field(4, 4, "a$") == 0, "FIELD 4 AS a$ accepte");
+        TEST_ASSERT(gfa_field(4, 4, "b$") == 0, "FIELD ..., 4 AS b$ accepte (D2)");
+        TEST_ASSERT(gfa_field_count(4) == 2, "deux champs declares");
+
+        fd = gfa_field_at(4, 1);
+        TEST_ASSERT(fd != NULL && fd->offset == 4 && fd->length == 4,
+                    "le second champ fait suite au premier (offset 4)");
+
+        /* Invariant dont dependent PUT# et GET# : le buffer fait
+           L'ENREGISTREMENT (8), pas le premier champ (4). Verifie, pas corrige —
+           voir le commentaire de tete de ce bloc. */
+        TEST_ASSERT(gfa_field_buffer(4, &bsz) != NULL && bsz == 8,
+                    "buffer FIELD = taille d'enregistrement (invariant verifie)");
+
+        /* 4 + 4 + 4 > 8 : le troisieme champ est refuse, pas accueilli. */
+        TEST_ASSERT(gfa_field(4, 4, "c$") != 0,
+                    "la somme des champs ne peut pas depasser l'enregistrement");
+
+        gfa_close(4);
+        TEST_ASSERT(gfa_field_count(4) == 0,
+                    "la table de champs est videe a la fermeture");
+        gfa_kill("test_r.tmp");
+    }
+
     /* EXIST */
     ret = gfa_exist("test_io.tmp");
     TEST_ASSERT(ret == -1, "gfa_exist('test_io.tmp') returns -1 (TRUE)");

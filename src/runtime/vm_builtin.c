@@ -74,6 +74,120 @@ static void gfa_keybuf_push(gfa_runtime *rt, int code)
  * operand = type de token de la fonction ; les parametres sont
  * sur la pile (le dernier push = le dernier argument).
  */
+/*
+ * vm_field_var - La variable champ, creee si elle n'existe pas encore.
+ *
+ * GFA cree une variable a sa premiere reference. Or FIELD et LSET nomment la
+ * variable champ dans une CHAINE (le parser n'y voit pas un identifiant) : sans
+ * creation explicite, le programme
+ *
+ *     OPEN "R", #1, f$, 4 : FIELD #1, 4 AS a$ : LSET a$ = "ABCD" : PUT #1, 1
+ *
+ * ne declarait jamais a$ — et PUT ecrivait un champ BLANC : le fichier etait
+ * cree, de la bonne taille, et vide. Le meme programme avec un PRINT a$ « du
+ * succes » : c'est le PRINT qui declarait la variable. D'ou une donnee absente
+ * au lieu d'une erreur, le pire des deux.
+ *
+ * Une variable existante mais non texte n'est PAS convertie : FIELD AS veut une
+ * chaine, et ecraser un numerique serait pire que d'ignorer le champ.
+ */
+static gfa_variable *vm_field_var(gfa_runtime *rt, const char *name)
+{
+    gfa_variable *v;
+
+    if (name == NULL || name[0] == '\0') return NULL;
+    v = gfa_var_lookup(rt->globals, name);
+    if (v == NULL) v = gfa_var_create(rt->globals, name, GFA_VAR_STRING);
+    if (v == NULL || v->type != GFA_VAR_STRING) return NULL;
+    return v;
+}
+
+/*
+ * vm_field_pack / vm_field_unpack - Va-et-vient entre les variables champ
+ * declarees par FIELD et le buffer d'enregistrement du canal.
+ *
+ * Le manuel GFA ne dit pas OU vit la donnee d'un champ : la variable « est » le
+ * champ. Ce module est le seul a connaitre a la fois les variables du VM et le
+ * buffer de files.c ; c'est donc ici que la correspondance se matrialise :
+ * PUT# emballe, GET# deballle.
+ *
+ * Ecrire dans le buffer a chaque LSET donnait le meme resultat observable,
+ * mais laissait DEUX etats (la variable et le buffer) pouvoir diverger — par
+ * exemple apres une affectation directe « a$ = "X" », qui n'est pas un LSET et
+ * n'aurait rien ecrit dans le champ. Un seul sens de conversion, au moment du
+ * PUT#, ne peut pas se contredire lui-meme.
+ */
+static void vm_field_pack(gfa_runtime *rt, int channel)
+{
+    const gfa_field_def *fd;
+    char *buf;
+    int   bsz;
+    int   i;
+
+    buf = gfa_field_buffer(channel, &bsz);
+    if (buf == NULL) return;
+
+    for (i = 0; i < gfa_field_count(channel); i++) {
+        gfa_variable *v;
+        const char   *s;
+        int vlen, pad_left, k;
+
+        fd = gfa_field_at(channel, i);
+        if (fd == NULL || fd->name[0] == '\0') continue;
+        if (fd->offset < 0 || fd->length <= 0 ||
+            fd->offset + fd->length > bsz) continue;
+
+        v = vm_field_var(rt, fd->name);
+        s = (v != NULL) ? gfa_var_get_as_string(v) : NULL;
+        vlen = (s != NULL) ? (int)strlen(s) : 0;
+        if (vlen > fd->length) vlen = fd->length;
+
+        /* LSET justifie a gauche, RSET a droite (manuel, entrees LSET et
+           RSET). Le comblement est une espace, jamais zero : un
+           enregistrement est un bloc de largeur fixe. */
+        pad_left = fd->right_justify ? (fd->length - vlen) : 0;
+        for (k = 0; k < pad_left; k++) buf[fd->offset + k] = ' ';
+        for (k = 0; k < vlen; k++) buf[fd->offset + pad_left + k] = s[k];
+        for (k = pad_left + vlen; k < fd->length; k++) buf[fd->offset + k] = ' ';
+    }
+}
+
+static void vm_field_unpack(gfa_runtime *rt, int channel)
+{
+    const gfa_field_def *fd;
+    char *buf;
+    int   bsz;
+    int   i;
+
+    buf = gfa_field_buffer(channel, &bsz);
+    if (buf == NULL) return;
+
+    for (i = 0; i < gfa_field_count(channel); i++) {
+        gfa_variable *v;
+        char *tmp;
+        int   k;
+
+        fd = gfa_field_at(channel, i);
+        if (fd == NULL || fd->name[0] == '\0') continue;
+        if (fd->offset < 0 || fd->length <= 0 ||
+            fd->offset + fd->length > bsz) continue;
+
+        v = vm_field_var(rt, fd->name);
+        if (v == NULL) continue;
+
+        tmp = (char *)os_mem_alloc((size_t)fd->length + 1);
+        if (tmp == NULL) continue;
+        /* Contenu FIDELLE du champ, espaces de comblement comprises : le champ
+           fait la taille declaree, et PRINT a$ doit montrer ce que le fichier
+           contient vraiment. TRIM$ existe ; ce n'est pas a l'emulateur de le
+           deviner. */
+        for (k = 0; k < fd->length; k++) tmp[k] = buf[fd->offset + k];
+        tmp[fd->length] = '\0';
+        gfa_var_set_from_string(v, tmp);
+        os_mem_free(tmp);
+    }
+}
+
 int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
 {
             {
@@ -1640,60 +1754,149 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                             gfa_value_push_long(rt, 0);
                         }
                         break;
-                    case TOK_FIELD:
-                        /* FIELD #n, len AS var$ : pile [var$][len][chan] */
-                        if (rt->sp >= 3) {
-                            char *fname;
-                            arg3 = gfa_value_pop(rt);  /* var$ */
-                            arg2 = gfa_value_pop(rt);  /* len  */
-                            arg1 = gfa_value_pop(rt);  /* chan */
-                            fname = (arg3 && arg3->type == GFA_VAL_STRING &&
-                                     arg3->data.s) ? arg3->data.s : NULL;
-                            if (fname != NULL) {
-                                int fr, bsz;
-                                char *buf;
-                                gfa_variable *fv;
-                                fr = gfa_field((int)gfa_value_to_long(arg1),
-                                               (int)gfa_value_to_long(arg2),
-                                               fname);
-                                if (fr == 0) {
-                                    buf = gfa_field_buffer(
-                                        (int)gfa_value_to_long(arg1),
-                                        &bsz);
-                                    fv = gfa_var_lookup(rt->globals, fname);
-                                    if (buf != NULL && fv != NULL &&
-                                        fv->type == GFA_VAR_STRING &&
-                                        bsz > 0) {
-                                        char tmp[256];
-                                        int ci;
-                                        for (ci = 0; ci < bsz && ci < 255;
-                                             ci++) {
-                                            if (buf[ci] == '\0') break;
-                                            tmp[ci] = buf[ci];
-                                        }
-                                        tmp[ci] = '\0';
-                                        /* Supprimer les fins de ligne
-                                           eventuelles (ecrites par
-                                           PRINT #). */
-                                        if (ci > 0 && tmp[ci - 1] == '\n')
-                                            tmp[--ci] = '\0';
-                                        if (ci > 0 && tmp[ci - 1] == '\r')
-                                            tmp[--ci] = '\0';
-                                        gfa_var_set_from_string(fv, tmp);
-                                    }
+                    case TOK_RECORD:
+                        /* RECORD #n,r : « Sets the number of the next record
+                           to be read or stored with GET or PUT ». */
+                        if (rt->sp >= 2) {
+                            gfa_value *vrn, *vrc;
+                            int rr;
+                            vrn = gfa_value_pop(rt);   /* numero */
+                            vrc = gfa_value_pop(rt);   /* canal  */
+                            rr = gfa_record((int)gfa_value_to_long(vrc),
+                                            (long)gfa_value_to_long(vrn));
+                            if (rr != 0) {
+                                if (!runtime_error(rt, rr, NULL)) {
+                                    if (vrc) os_mem_free(vrc);
+                                    if (vrn) os_mem_free(vrn);
+                                    return -1;
                                 }
                             }
-                            if (arg1) os_mem_free(arg1);
-                            if (arg2) os_mem_free(arg2);
-                            if (arg3) os_mem_free(arg3);
+                            gfa_value_push_long(rt, (os_int32)rr);
+                            if (vrc) os_mem_free(vrc);
+                            if (vrn) os_mem_free(vrn);
+                        } else {
+                            gfa_value_push_long(rt, -1);
+                        }
+                        break;
+
+                    case TOK_FIELD:
+                        /* FIELD #n, len AS v$ [, len AS v$]...
+
+           Le manuel autorise a repeter la section « num AS svar$ » ; le parser
+           la passe plate : [canal, taille, nom, taille, nom, ...], donc
+           argc = 1 + 2 * nombre_de_champs. gfa_field() les met bout a bout dans
+           l'enregistrement, ce qui est la regle du manuel : « the sum of the
+           fields should equal the record length ».
+
+           Deux corrections au passage :
+             - l'ancien code ne gerait qu'un triplet (defaut D2) ;
+             - il copiait aussi le buffer DANS la variable des la DECLARATION,
+               et un FIELD ecrasait donc la variable avec un buffer neuf. Le
+               remplissage des variables se fait au GET#, seul moment ou le
+               fichier a quelque chose a dire. */
+                        {
+                            gfa_value *argv[2 * GFA_MAX_FIELDS + 1];
+                            int    nargs, fi, failed = 0;
+                            long   chan = 0;
+
+                            nargs = argc_call;
+                            for (fi = 0; fi < 2 * GFA_MAX_FIELDS + 1; fi++) {
+                                argv[fi] = NULL;
+                            }
+                            if (nargs > 2 * GFA_MAX_FIELDS + 1) {
+                                /* Au-dela de 32 champs declares : on depile
+                                   quand meme le trop pour ne pas desequilibrer
+                                   la pile (famille de defaut D14). */
+                                for (fi = 0; fi < nargs - (2 * GFA_MAX_FIELDS + 1);
+                                     fi++) {
+                                    gfa_value *x = gfa_value_pop(rt);
+                                    if (x) os_mem_free(x);
+                                }
+                                nargs = 2 * GFA_MAX_FIELDS + 1;
+                            }
+                            /* La pile rend les arguments a l'envers : on range
+                               a rebours pour que argv[i] soit l'argument i. */
+                            for (fi = 0; fi < nargs; fi++) {
+                                argv[nargs - 1 - fi] = gfa_value_pop(rt);
+                            }
+                            if (argv[0] != NULL) {
+                                chan = gfa_value_to_long(argv[0]);
+                            }
+                            for (fi = 1; fi + 1 < nargs; fi += 2) {
+                                const char *nm;
+                                int fr;
+
+                                if (argv[fi] == NULL) continue;
+                                nm = (argv[fi + 1] != NULL &&
+                                      argv[fi + 1]->type == GFA_VAL_STRING &&
+                                      argv[fi + 1]->data.s != NULL)
+                                         ? argv[fi + 1]->data.s : NULL;
+                                if (nm == NULL || nm[0] == '\0') continue;
+
+                                fr = gfa_field((int)chan,
+                                               (int)gfa_value_to_long(argv[fi]),
+                                               nm);
+                                if (fr != 0) { failed = fr; break; }
+                            }
+                            for (fi = 0; fi < nargs; fi++) {
+                                if (argv[fi]) os_mem_free(argv[fi]);
+                            }
+                            if (failed != 0) {
+                                /* 48 = taille d'enregistrement mauvaise (la
+                                   somme des champs depasse), 50 = canal non
+                                   Random. Un FIELD refuse doit se VOIR : sinon
+                                   le PUT# suivant ecrivait un enregistrement
+                                   incomplet sans un mot. */
+                                if (!runtime_error(rt, failed, NULL)) {
+                                    return -1;
+                                }
+                            }
                         }
                         gfa_value_push_long(rt, 0);
                         break;
                     case TOK_LSET:
                     case TOK_RSET:
-                        /* LSET/RSET var$ = expr : assignation simple
-                           (geree par le parser). Neant ici. */
-                        while (rt->sp > 0) gfa_value_discard(rt, 1);
+                        /* LSET/RSET var$ = expr : le parser passe
+                           [nom$, valeur]. Il faut faire DEUX choses, et
+                           l'implementation ne faisait que la seconde :
+                           memorialiser la justification sur le champ (que PUT#
+                           appliquera), et affecter la variable (PRINT a$ doit
+                           rendre la valeur juste apres le LSET). */
+                        {
+                            int  is_right = (operand == (os_int32)TOK_RSET);
+                            char fname[GFA_FIELD_NAME_LEN];
+
+                            fname[0] = '\0';
+                            if (argc_call >= 2 && rt->sp >= 2) {
+                                gfa_value *vv, *vn;
+                                vv = gfa_value_pop(rt);
+                                vn = gfa_value_pop(rt);
+                                if (vn != NULL && vn->type == GFA_VAL_STRING &&
+                                    vn->data.s != NULL) {
+                                    strncpy(fname, vn->data.s,
+                                            sizeof(fname) - 1);
+                                    fname[sizeof(fname) - 1] = '\0';
+                                }
+                                if (vv != NULL && fname[0] != '\0') {
+                                    gfa_variable *fv =
+                                        vm_field_var(rt, fname);
+                                    if (fv != NULL) {
+                                        gfa_var_set_from_string(fv,
+                                            (vv->type == GFA_VAL_STRING &&
+                                             vv->data.s != NULL)
+                                                ? vv->data.s : "");
+                                    }
+                                    /* -1 : aucune FIELD ne declare cette
+                                       variable. LSET reste alors une simple
+                                       affectation, ce qui est conforme au
+                                       manuel (« Puts the string in the string
+                                       variable ») : rien n'est perdu. */
+                                    (void)gfa_field_justify(fname, is_right);
+                                }
+                                if (vn != NULL) os_mem_free(vn);
+                                if (vv != NULL) os_mem_free(vv);
+                            }
+                        }
                         gfa_value_push_long(rt, 0);
                         break;
                     case TOK_GET:
@@ -1707,9 +1910,17 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                                 if (arg2) os_mem_free(arg2);
                             }
                             if (rt->sp >= 1) {
+                                int gch;
                                 arg1 = gfa_value_pop(rt);
-                                result_l = (os_int32)gfa_get_channel(
-                                    (int)gfa_value_to_long(arg1), gpos);
+                                gch = (int)gfa_value_to_long(arg1);
+                                result_l = (os_int32)gfa_get_channel(gch, gpos);
+                                /* GET# ne rend pas seulement un code : il
+                                   remplit les variables champ declarees sur ce
+                                   canal. Sans ce deballage, FIELD etait un
+                                   ornement — la variable gardait sa valeur
+                                   precedente, ce qui faisait PARAITRE le
+                                   round-trip correct. */
+                                if (result_l == 0) vm_field_unpack(rt, gch);
                                 gfa_value_push_long(rt, result_l);
                                 if (arg1) os_mem_free(arg1);
                             } else {
@@ -1727,9 +1938,15 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                                 if (arg2) os_mem_free(arg2);
                             }
                             if (rt->sp >= 1) {
+                                int pch;
                                 arg1 = gfa_value_pop(rt);
-                                result_l = (os_int32)gfa_put_channel(
-                                    (int)gfa_value_to_long(arg1), ppos);
+                                pch = (int)gfa_value_to_long(arg1);
+                                /* PUT# emballe les variables champ dans le
+                                   buffer d'enregistrement, en respectant la
+                                   justification du dernier LSET/RSET pose sur
+                                   chaque champ. */
+                                vm_field_pack(rt, pch);
+                                result_l = (os_int32)gfa_put_channel(pch, ppos);
                                 gfa_value_push_long(rt, result_l);
                                 if (arg1) os_mem_free(arg1);
                             } else {
