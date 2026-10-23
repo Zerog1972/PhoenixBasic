@@ -6,6 +6,10 @@ Un mini-programme .bas par fonction, execute avec gfabasic, puis classification 
   OK        : s'est execute sans erreur ET (si attendu fourni) la sortie contient
               la valeur attendue.  <- seul statut qui autorise un ✅ dans PLAN.md
   VALUE     : execute mais valeur de sortie inattendue (semantic bug)
+  POLLUTION : execute, valeur attendue presente, MAIS emission interdite detectee
+              (6e element de la sonde). Seul mode qui voie une pollution que la
+              valeur attendue masque : parasite VT52 imprime par PRINT AT, chaine
+              que KEY renvoie a l'ecran au lieu de la charger en buffer.
   PARSE     : rejeté par le parser (fonction non cablée ou syntaxe differente)
   RUNTIME   : erreur runtime GFA
   CRASH     : code retour anormal de l'hote (0xC0000005, etc.)
@@ -34,8 +38,13 @@ import tempfile
 
 ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 
-# (nom, groupe, lignes, attendu_dans_la_sortie_ou_None, statut_documente)
-# statut_documente = ce que PLAN.md/README pretendent : OK / PARTIEL / STUB / MANquant
+# (nom, groupe, lignes, attendu_dans_la_sortie_ou_None, statut_documente,
+#  [emission_interdite])
+# statut_documente = ce que PLAN.md/README pretendent : OK / PARTIEL / STUB /
+# MANquant / VAUX-FAUX / DOIT-ECHOUER / CRASH
+# emission_interdite (facultatif) : sous-chaine qui ne doit PAS paraitre a la
+# sortie. Elle n'est cherchee que si la valeur attendue est la : une sonde
+# « interdit » constate un ecart sans pouvoir etre satisfaite par accident.
 PROBES = [
     # ---------------- Priorite B : graphismes restants ----------------
     ("BITBLT", "B", ["BITBLT 0,0,10,10 TO 20,20", "END"], None, "MANquant"),
@@ -276,6 +285,112 @@ PROBES = [
     ("ON ERROR sans echappement (D5)", "D5", ["ON ERROR GOTO h", "ERROR 7",
                                               "h:", "RESUME", "END"], None,
      "CRASH"),
+    # =============== D10 : mathematiques silencieusement fausses =======
+    # Ces deux-la sont revendiquees par le README (« Mathematiques : … CEIL,
+    # CINT ») et par PLAN.md (« ✅ Maths »), et ne levent AUCUNE erreur.
+    # CEIL : aucune entree {"CEIL", TOK_CEIL_TOK} dans la table du lexer
+    # (keywords.c a bien {"TRUNC", …} mais pas CEIL, qui n'existe que dans la
+    # liste de noms keywords.c:684). Le mot est lexé comme un identifiant : le
+    # cas TOK_CEIL_TOK de parser.c:3493 et de vm_builtin.c:103 est inatteignable
+    # et l'expression rend 0.
+    # CINT : lexée (keywords.c:76) et parsée (parser.c:3461), mais aucun cas
+    # dans vm_builtin.c ; gfa_cint() (gfamath.c:358) n'est appelée de nulle part,
+    # la valeur traverse donc l'appel intacte.
+    # Le marqueur est emis par une comparaison DANS le programme .bas : une
+    # attente de sous-chaine ne distinguerait pas « CI=7 » de « CI=7.9 ».
+    ("CEIL(2.1) = 3", "D10", ["v = CEIL(2.1)", 'IF v = 3 THEN PRINT "CE-OK"',
+                              'IF v <> 3 THEN PRINT "CE-FAUX=";v', "END"],
+     "CE-OK", "VAUX-FAUX"),
+    ("CINT(7.9) = 7", "D10", ["v = CINT(7.9)", 'IF v = 7 THEN PRINT "CI-OK"',
+                              'IF v <> 7 THEN PRINT "CI-FAUX=";v', "END"],
+     "CI-OK", "VAUX-FAUX"),
+    # =============== D11 : EVERY / AFTER jamais declenches =============
+    # EVERY/AFTER arment le timer (vm_statement.c:1196/1203 ->
+    # gfa_every(ticks, 0)) mais gfa_events_register() n'est appelee de nulle
+    # part : gfa_events_poll() trouve callbacks[GFA_EVENT_EVERY] == NULL, et le
+    # label du GOSUB est de toute facon ecrase a 0. Le handler ne s'execute
+    # donc jamais, sans erreur ni message.
+    # La boucle de 2000 iterations dure ~85 ms soit ~17 fois l'intervalle
+    # demande (EVERY 2 = 2 ticks de 1/200 s = 10 ms) : un handler branche se
+    # declencherait. Elle doit rester courte, la sonde en execute ~100.
+    ("EVERY declenche le handler", "D11", ["EVERY 2 GOSUB t", "x = 0",
+                                            "FOR i = 1 TO 2000", "x = x + 1",
+                                            "NEXT i", 'PRINT "FIN"', "GOTO f",
+                                            "t:", 'PRINT "EV-OK"', "RETURN",
+                                            "f:", "END"], "EV-OK",
+     "VAUX-FAUX"),
+    ("AFTER declenche le handler", "D11", ["AFTER 4 GOSUB a", "x = 0",
+                                           "FOR i = 1 TO 2000", "x = x + 1",
+                                           "NEXT i", 'PRINT "FIN"', "GOTO f",
+                                           "a:", 'PRINT "AF-OK"', "RETURN",
+                                           "f:", "END"], "AF-OK", "VAUX-FAUX"),
+    # =============== D12 : son =========================================
+    # SOUND est reel ; BEEP n'est accepte NU qu'aucun argument n'est possible
+    # (parser.c:1094 consomme le mot-cle et jette les arguments) ; WAVE n'a
+    # aucun handler d'instruction dans parser.c, le cas de vm_builtin.c est
+    # inatteignable.
+    ("SOUND 5 args", "D12", ["SOUND 1,440,10,5,8", 'PRINT "SND-OK"', "END"],
+     "SND-OK", "OK"),
+    ("BEEP nu", "D12", ["BEEP", 'PRINT "BEEP-DONE"', "END"], "BEEP-DONE", "OK"),
+    ("BEEP freq,duree", "D12", ["BEEP 440,5", 'PRINT "BEEP2-DONE"', "END"],
+     "BEEP2-DONE", "MANquant"),
+    ("WAVE instruction", "D12", ["WAVE 1,0,3,100,10,440",
+                                 'PRINT "WAVE-DONE"', "END"], "WAVE-DONE",
+     "MANquant"),
+    # =============== D13 : clavier et console ==========================
+    # KEY et CONOUTI ne sont que des INSTRUCTIONS (parser.c:1617-1636) : les
+    # formes GFA KEY(n) et CONOUTI(n) en expression sont rejetees, comme
+    # ON KEY(n) GOSUB (seule ON KEY GOSUB est reconnue, parser.c:1159, et son
+    # runtime est un stub qui retourne 0, vm_builtin.c:1005).
+    # KEY n,s$ de son cote ECrit la chaine sur la console au lieu de la charger
+    # silencieusement dans le buffer de touches : d'ou l'emission interdite.
+    ("CONOUTI instruction", "D13", ['CONOUTI "CO-OK"', "END"], "CO-OK", "OK"),
+    ("CONOUTI(n) en fonction", "D13", ['PRINT "C="; CONOUTI(65)',
+                                       'PRINT "CO2-DONE"', "END"], "CO2-DONE",
+     "MANquant"),
+    ("KEY n,s$ sans echo", "D13", ['KEY 1,"abc"', 'PRINT "KEY-DONE"', "END"],
+     "KEY-DONE", "VAUX-FAUX", "abc"),
+    ("KEY(n) en fonction", "D13", ['PRINT "K="; KEY(0)', 'PRINT "K-DONE"',
+                                   "END"], "K-DONE", "MANquant"),
+    ("ON KEY GOSUB (stub)", "D13", ["ON KEY GOSUB h", 'PRINT "ONKEY-DONE"',
+                                    "GOTO f", "h:", "RETURN", "f:", "END"],
+     "ONKEY-DONE", "STUB"),
+    ("ON KEY(n) GOSUB", "D13", ["ON KEY(1) GOSUB h", 'PRINT "ONKEYN-DONE"',
+                                "GOTO f", "h:", "RETURN", "f:", "END"],
+     "ONKEYN-DONE", "MANquant"),
+    # CONIN N'EST PAS SONDABLE : il lit un caractere console et bloquerait
+    # jusqu'au timeout. Documente dans PLAN.md comme limite de la sonde.
+    # =============== D14 : stubs qui ne depilent pas leurs arguments ===
+    # vm_builtin.c:1926 : case TOK_SHEL_FIND -> push 1 sans depiler l'argument.
+    # Appele nu il rend donc 1 (conforme a la doc), appele avec un argument la
+    # valeur imprimee est l'argument laisse sur la pile : SHEL_FIND(0) rend 0.
+    # Pareil pour SHEL_READ/WRITE/GET/PUT (vm_builtin.c:1928-1933). Le
+    # desequilibre de pile est plus grave que la valeur : il decale toute
+    # l'evaluation de l'expression qui contient l'appel.
+    ("SHEL_FIND nu", "D14", ['PRINT "SF="; SHEL_FIND', "END"], "SF=1", "STUB"),
+    ("SHEL_FIND(0)", "D14", ['PRINT "SF="; SHEL_FIND(0)', "END"], "SF=1",
+     "VAUX-FAUX"),
+    # Valeur epinglee du stub FORM_ALERT : le README pretendait « retournent 0 »,
+    # il retourne 1 (vm_builtin.c:653). L'affectation avant PRINT evite que le
+    # message [ALERT] emis pendant l'evaluation casse la sous-chaine attendue.
+    ("FORM_ALERT retour", "C1", ['x = FORM_ALERT(3, "m")', 'PRINT "FA=";x',
+                                 "END"], "FA=1", "STUB"),
+    # =============== D15 : PRINT USING, format exposant ================
+    # Le README annonce « PRINT USING (format #, ##.##, **, $$, +, -, ^^^^,
+    # virgules) ». Les formats verifies passent, pas « ^^ » : il est rendu
+    # litteralement (« 12.^^ »). Attendu : une notation exponentielle, donc la
+    # sous-chaine « E+ ». Si une future implementation rendait « e+ » minuscule
+    # la sonde coterait VALUE : un faux negatif visible, pas un faux positif.
+    ("PRINT USING ^^ (exposant)", "D15", ['PRINT USING "##.^^"; 12345', "END"],
+     "E+", "VAUX-FAUX"),
+    # =============== D16 : PRINT AT, parasite VT52 sur hote ANSI =======
+    # os_con_cursor_set() (os_layer.c:1205-1219) emet ANSI PUIS VT-52 sans
+    # condition : ESC Y l c. Un terminal ANSI ignore ESC Y et affiche les deux
+    # octets de parametre qui suivent, d'ou « Y#" » devant le Z. Le VT-52 est le
+    # protocole natif de l'Atari : la correction est a circonscrire a
+    # GFA_TARGET_MINT, pas a supprimer.
+    ("PRINT AT sans parasite", "D16", ['PRINT AT(3,4);"Z"', 'PRINT "AT-OK"',
+                                       "END"], "AT-OK", "VAUX-FAUX", "\x1bY"),
 ]
 
 # Codes retour de l'hote qui signalent un accident, pas une erreur GFA.
@@ -306,7 +421,8 @@ def coherent(claim, status):
     if claim == "OK":
         return status == "OK"
     if claim == "MANquant":
-        return status in ("PARSE", "RUNTIME", "CRASH", "VALUE", "TIMEOUT")
+        return status in ("PARSE", "RUNTIME", "CRASH", "VALUE", "TIMEOUT",
+                          "POLLUTION")
     if claim == "STUB":
         # Un stub s'execute et retourne une valeur factice : OK est normal.
         # VALUE signale qu'il a ete IMPLEMENTE pour de vrai -> doc a changer.
@@ -327,7 +443,8 @@ def coherent(claim, status):
 
 
 def run(exe, probe, workdir):
-    name, _group, lines, expect, _claim = probe
+    name, _group, lines, expect, _claim = probe[:5]
+    forbid = probe[5] if len(probe) > 5 else None
     path = os.path.join(workdir, "probe.bas")
     with open(path, "w", encoding="utf-8", newline="\n") as handle:
         handle.write("\n".join(lines) + "\n")
@@ -340,6 +457,11 @@ def run(exe, probe, workdir):
     status = classify(name, out, proc.returncode & 0xFFFFFFFF)
     if status == "OK" and expect is not None and expect not in out:
         status = "VALUE"
+    # Pollution : la valeur est juste mais il y a eu une emission de trop.
+    # Controle conditionne a status == OK : une sonde qui a deja echoue pour sa
+    # valeur n'a pas a echouer une seconde fois pour la pollution.
+    if status == "OK" and forbid is not None and forbid in out:
+        status = "POLLUTION"
     clean = " ".join(x.strip() for x in out.split("\n")
                      if x.strip() and "GFA Basic" not in x and "Loading" not in x)
     return status, re.sub(r"\s{2,}", " ", clean).strip()
