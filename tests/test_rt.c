@@ -1479,6 +1479,41 @@ static void test_io(void)
         gfa_close(2);
     }
 
+    /*
+     * D19 et D20, trouves en verifiant D1 (BGET/BPUT) le 2026-10-23.
+     *
+     * Le manuel GFA 3.5 definit LOC(#n) en OCTETS depuis le debut du fichier,
+     * et EOF(#n) sur la POSITION du pointeur — pas sur le succes de la
+     * derniere lecture. gfa_loc() rendait pos/128 + 1, gfa_eof() ne regardait
+     * que le drapeau feof() de la libc.
+     */
+    {
+        char raw[8];
+        int rc;
+
+        gfa_open("O", 3, "test_pos.tmp", 0);
+        rc = gfa_bput(3, "abcdefg", 7);
+        TEST_ASSERT(rc == 7, "gfa_bput ecrit 7 octets");
+        TEST_ASSERT(gfa_loc(3) == 7L, "LOC apres ecriture = 7 octets (D20)");
+        gfa_close(3);
+
+        gfa_open("I", 3, "test_pos.tmp", 0);
+        TEST_ASSERT(gfa_loc(3) == 0L, "LOC a l'ouverture = 0 (D20)");
+        TEST_ASSERT(gfa_eof(3) == 0, "EOF faux au debut du fichier");
+
+        rc = gfa_bget(3, raw, 7);
+        TEST_ASSERT(rc == 7, "gfa_bget relit 7 octets");
+        TEST_ASSERT(gfa_loc(3) == 7L, "LOC apres lecture = 7 octets (D20)");
+        /* Le pointeur EST a la fin : aucune lecture echouee n'est necessaire
+           pour que EOF rende -1. C'est l'assertion qui tuait D19 — et c'est
+           aussi ce qui empeche un WHILE NOT EOF(#n) de faire une iteration de
+           trop. */
+        TEST_ASSERT(gfa_eof(3) == -1,
+                    "EOF vrai des la position de fin, sans lecture de trop (D19)");
+        gfa_close(3);
+        gfa_kill("test_pos.tmp");
+    }
+
     /* EXIST */
     ret = gfa_exist("test_io.tmp");
     TEST_ASSERT(ret == -1, "gfa_exist('test_io.tmp') returns -1 (TRUE)");

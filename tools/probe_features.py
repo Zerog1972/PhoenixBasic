@@ -492,6 +492,105 @@ PROBES = [
                                         'IF LEN(l$) = 17 THEN PRINT "ZQ-OK"',
                                         'PRINT "ZQ=";LEN(l$)', 'KILL "w.tmp"',
                                         "END"], "ZQ-OK", "OK"),
+    # =============== D1 : BGET / BPUT — VERIFIE le 2026-10-23 ==========
+    # PLAN.md pretendait D1 double : (a) la « forme GFA » BGET #n, var refusee,
+    # (b) aller-retour decale d'un octet (PEEK -> « 0 66 » au lieu de 65 66).
+    # Les DEUX sont faux, et le manuel GFA 3.5 (ST Format, aout 1991) tranche :
+    #   BGET  Syntax: BGET #i,adr,cnt  « Reads from a data channel into an area
+    #         of memory ... 'cnt' bytes are read in and stored in memory
+    #         starting at address 'adr' »   (BPUT : meme forme, sens inverse)
+    # Il n'existe AUCUNE forme a deux arguments : ce qui etait pris pour un
+    # manque etait de la conformite. Le decalage n'existe pas — la premiere
+    # sonde ecrit et relit 2 octets, la seconde en lit 1 puis 2 pour rendre
+    # visible la moindre avancee incorrecte du pointeur.
+    ("BGET/BPUT aller-retour", "D1", ['OPEN "O", #1, "bg.tmp"',
+                                      "POKE 2000,65", "POKE 2001,66",
+                                      "BPUT #1,2000,2", "CLOSE #1",
+                                      'OPEN "I", #2, "bg.tmp"',
+                                      "BGET #2,3000,2",
+                                      'PRINT "RT=";PEEK(3000);",";PEEK(3001)',
+                                      "CLOSE #2", 'KILL "bg.tmp"', "END"],
+     "RT=65,66", "OK"),
+    ("BGET suite sans decalage", "D1", ['OPEN "O", #1, "bh.tmp"',
+                                        "POKE 2000,65", "POKE 2001,66",
+                                        "POKE 2002,67", "BPUT #1,2000,3",
+                                        "CLOSE #1",
+                                        'OPEN "I", #2, "bh.tmp"',
+                                        "BGET #2,4000,1", "BGET #2,4001,2",
+                                        'PRINT "SQ=";PEEK(4000);PEEK(4001);",";PEEK(4002)',
+                                        "CLOSE #2", 'KILL "bh.tmp"', "END"],
+     "SQ=6566,67", "OK"),
+    # La forme a deux arguments est refusee, et C'EST CONFORME : le manuel ne
+    # connait que #i,adr,cnt. DOIT-ECHOUER fige ce refus — si quelqu'un
+    # « implemente » un jour BGET #n, var, la sonde rougira et il faudra
+    # d'abord retrouver une source qui autorise cette syntaxe.
+    ("BGET #n, var (hors spec)", "D1", ['OPEN "O", #1, "bi.tmp"', "x = 65",
+                                        "BPUT #1,x", "CLOSE #1", "END"],
+     None, "DOIT-ECHOUER"),
+    # ============ D19 : EOF porte sur la POSITION (corrigé) ============
+    # Manuel GFA 3.5, EOF(#n) : « Determines whether the file pointer ... is at
+    # End Of the File. Returns -1 if it is, otherwise 0. » Le critere est la
+    # POSITION du pointeur. L'implementation passait par feof() de la libc, dont
+    # le drapeau ne se leve qu'APRES une lecture avoir heurte la fin : apres
+    # avoir consomme exactement les derniers octets, EOF rendait encore 0, et un
+    # WHILE NOT EOF(#n) faisait une iteration de trop — iteration qui, sur un
+    # LINE INPUT, remplit la variable d'une ligne vide parasite.
+    ("EOF a la position de fin", "D19", ['OPEN "O", #1, "ef.tmp"',
+                                         "POKE 2000,65", "POKE 2001,66",
+                                         "POKE 2002,67", "BPUT #1,2000,3",
+                                         "CLOSE #1",
+                                         'OPEN "I", #2, "ef.tmp"',
+                                         "BGET #2,4000,3",
+                                         'IF EOF(2) = -1 THEN PRINT "EF-OK"',
+                                         'PRINT "EF=";EOF(2)', "CLOSE #2",
+                                         'KILL "ef.tmp"', "END"], "EF-OK",
+     "OK"),
+    # Le chemin texte pareillement : apres la DERNIERE ligne lue, le pointeur
+    # est en fin de fichier. Corrigé le 2026-10-23 : gfa_eof() compare désormais
+    # la position à la taille, et ne garde le drapeau du flux qu'en repli.
+    ("EOF apres la derniere ligne", "D19", ['OPEN "O", #1, "et.tmp"',
+                                            'PRINT #1, "ligne1"',
+                                            'PRINT #1, "ligne2"', "CLOSE #1",
+                                            'OPEN "I", #2, "et.tmp"',
+                                            'LINE INPUT #2, a$',
+                                            'LINE INPUT #2, b$',
+                                            'IF EOF(2) = -1 THEN PRINT "EL-OK"',
+                                            'PRINT "EL=";EOF(2)', "CLOSE #2",
+                                            'KILL "et.tmp"', "END"], "EL-OK",
+     "OK"),
+    # Fichier vide : EOF devrait etre vrai des l'ouverture (position 0 = fin).
+    # Reste FAUX volontairement : rien, dans la libc portable, ne distingue un
+    # fichier regulier vide d'un caractere de type « peripherique » dont la
+    # taille se declare a 0 — et rendre EOF vrai sur CON: casserait toute
+    # lecture clavier. Le residu est ici plutot qu'oublie.
+    ("EOF sur fichier vide", "D19", ['OPEN "O", #1, "ev.tmp"', "CLOSE #1",
+                                     'OPEN "I", #2, "ev.tmp"',
+                                     'IF EOF(2) = -1 THEN PRINT "EV-OK"',
+                                     'PRINT "EV=";EOF(2)', "CLOSE #2",
+                                     'KILL "ev.tmp"', "END"], "EV-OK",
+     "VAUX-FAUX"),
+    # ========== D20 : LOC rend des OCTETS, pas des blocs (corrigé) ======
+    # Manuel GFA 3.5, LOC(#n) : « Returns the location of the file pointer ...
+    # The location is given in number of bytes from the start of the file. »
+    # gfa_loc() rendait pos/128 + 1 en sequentiel (convention des BASIC a blocs
+    # de 128 octets, pas GFA) et pos/reel + 1 en random. Les deux sondes
+    # prennent 200 et 150 octets exprès : la formule fausse y rend 2 dans les
+    # deux cas, donc elle ne peut pas satisfaire la sonde par accident (avec 1
+    # octet, 1/128+1 = 1 — la sonde serait passee en restant fausse).
+    ("LOC apres ecriture", "D20", ['OPEN "O", #1, "lc.tmp"',
+                                   "BPUT #1,2000,200",
+                                   'IF LOC(1) = 200 THEN PRINT "LC-OK"',
+                                   'PRINT "LC=";LOC(1)', "CLOSE #1",
+                                   'KILL "lc.tmp"', "END"], "LC-OK",
+     "OK"),
+    ("LOC apres lecture", "D20", ['OPEN "O", #1, "ld.tmp"',
+                                  "BPUT #1,2000,200", "CLOSE #1",
+                                  'OPEN "I", #2, "ld.tmp"',
+                                  "BGET #2,4000,150",
+                                  'IF LOC(2) = 150 THEN PRINT "LD-OK"',
+                                  'PRINT "LD=";LOC(2)', "CLOSE #2",
+                                  'KILL "ld.tmp"', "END"], "LD-OK",
+     "OK"),
     # D17 CORRIGE le 2026-10-23 — et redecrit : `MAT INPUT` n'y etait pour rien.
     # Le VM range les tableaux en PREMIER indice le plus vite (OP_ARRAY_LOAD),
     # MAT rangeait en DERNIER indice le plus vite (mat_get/mat_set) : deux vues

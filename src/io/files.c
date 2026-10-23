@@ -534,12 +534,43 @@ long gfa_relseek(int channel, long offset)
     return (long)pos;
 }
 
+/*
+ * gfa_eof - Test de fin de fichier.
+ *
+ * Le manuel GFA 3.5 (ST Format, aout 1991) est litteraire sur le critere :
+ *   « EOF(#n) : Determines whether the file pointer for the file with channel
+ *   number 'n' is at End Of the File. Returns -1 if it is, otherwise 0. »
+ * Le critere est donc la POSITION du pointeur, pas le resultat de la derniere
+ * lecture.
+ *
+ * L'implementation ne regardait que feof() de la libc. Ce drapeau ne se leve
+ * qu'APRES une lecture avoir heurte la fin : un programme qui consomme
+ * exactement les derniers octets entendait encore « 0 », et son
+ * « WHILE NOT EOF(#n) » faisait une iteration de trop — iteration qui, sur un
+ * LINE INPUT, remplit la variable d'une ligne vide parasite, et qui sur un
+ * BGET relit zero octet en laissant le tampon intact (defaut D19).
+ *
+ * Le repli sur feof() quand la taille n'est pas exploitable n'est pas une
+ * paresse : un canal de type peripherique (CON:) repond une taille de 0, et
+ * rendre EOF vrai des la position 0 casserait toute lecture clavier. Un
+ * fichier REGULIER vide reste donc le seul cas ou EOF tarde d'une lecture —
+ * cas fige par la sonde « EOF sur fichier vide », qui rougeira le jour ou la
+ * couche OS saura distinguer un fichier regulier d'un peripherique.
+ */
 int gfa_eof(int channel)
 {
     gfa_file *gf;
+    os_int32 pos;
+    os_int32 size;
 
     gf = gfa_files_get(channel);
     if (gf == NULL) return -1;  /* TRUE pour un fichier non ouvert */
+
+    pos  = os_file_tell(gf->handle);
+    size = os_file_size(gf->handle);
+    if (pos >= 0 && size > 0 && pos >= size) {
+        return -1;
+    }
 
     return os_file_eof(gf->handle) ? -1 : 0;
 }
@@ -566,13 +597,23 @@ long gfa_loc(int channel)
 
     pos = os_file_tell(gf->handle);
 
-    /* Pour les fichiers Random, retourner le numero d'enregistrement */
-    if (gf->mode == GFA_FILE_RANDOM && gf->record_length > 0) {
-        return (long)(pos / gf->record_length) + 1L;
-    }
-
-    /* Pour les fichiers sequentiels, retourner la position / 128 + 1 */
-    return (long)(pos / 128L) + 1L;
+    /*
+     * Le manuel GFA 3.5 ne laisse pas de place au doute :
+     *   « LOC(#n) : Returns the location of the file pointer for the file with
+     *   the channel number 'n'. The location is given in number of BYTES from
+     *   the start of the file. »
+     *
+     * gfa_loc() rendait (pos / 128) + 1 en sequentiel et (pos / longueur
+     * d'enregistrement) + 1 en random : la convention des BASIC a fichiers
+     * pages de 128 octets, pas celle de GFA. GFA numerote ses enregistrements
+     * ailleurs — c'est ce que font SEEK et RELSEEK — et LOC reste une position
+     * en octets meme sur un canal random (defaut D20).
+     *
+     * Le 128 n'etait utilise nulle part ailleurs dans le projet, et ni les
+     * tests C ni les programmes .bas ni les sondes n'appelaient LOC : le
+     * defaut n'etait garde par rien.
+     */
+    return (long) pos;
 }
 
 /* ------------------------------------------------------------------ */
