@@ -243,13 +243,20 @@ gfa_token_type gfa_lexer_peek_token(gfa_lexer *lexer)
             lexer->peek = lexer->current;
         }
 
-        /* Restaurer l'etat : le token scanné appartient maintenant
-           a peek (copie superficielle) — ne pas le liberer ici. */
+        /* Restaurer UNIQUEMENT le token courant et l'etat d'erreur.
+           Le curseur (pos/line/column/line_start) reste VOLONTAIREMENT
+           avance apres le token mis en peek : la branche has_peek de
+           gfa_lexer_next adopte ce token sans le re-scanner, donc le
+           curseur doit deja pointer apres lui. Le ramener a saved_pos
+           faisait re-emettre le token peche au scan suivant (defaut
+           latent : « L:zz » rendait L, :, : alors que STR$(f) rendait
+           ) deux fois). Les champs saved_line/col/start ne servent plus
+           qu'a documenter l'intention d'origine. */
+        (void)saved_pos;
+        (void)saved_line;
+        (void)saved_col;
+        (void)saved_start;
         lexer->current = saved_current;
-        lexer->pos     = saved_pos;
-        lexer->line    = saved_line;
-        lexer->column  = saved_col;
-        lexer->line_start = saved_start;
         lexer->error   = saved_error;
         lexer->has_peek = 1;
     }
