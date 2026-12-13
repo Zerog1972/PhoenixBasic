@@ -98,7 +98,7 @@ tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```bash
 make          # Compile tout
 make app      # Compile l'émulateur
-make test-all # Toutes les suites : 427 assertions C + 32 programmes BASIC (100 %)
+make test-all # Toutes les suites : 441 assertions C + 35 programmes BASIC (100 %)
 make test-os  # Test os_layer uniquement
 make test-rt  # Test runtime uniquement
 make test-lexer  # Test lexer uniquement
@@ -117,7 +117,7 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py — 144 sondes
+make probe        # ou : python tools/probe_features.py — 160 sondes
 make probe-md     # tableau Markdown pour PLAN.md
 make lint         # ou : python tools/check_keywords.py — 548 tokens (classe D10)
 
@@ -141,17 +141,17 @@ make clean    # Nettoie build/
 
 - **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework
   externe. Sept suites : `test_os` (102 assertions), `test_rt` (202),
-  `test_lex` (39), `test_par` (23), `test_gfx` (42), `test_print` (13),
-  `test_fatal` (6). Chaque suite rend `Resultat : n/n` : **le nombre
+  `test_lex` (54), `test_par` (23), `test_gfx` (42), `test_print` (13),
+  `test_fatal` (5). Chaque suite rend `Resultat : n/n` : **le nombre
   d'assertions se lit a l'execution**, pas dans le source (un meme appel de
   macro dans une boucle compte plusieurs fois, et un `grep` de lignes compte
   aussi les `#define`)
 - **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
   oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
   la sortie (sinon une branche d'erreur muette passerait)
-- État : `make test-all` = **lint** + **427 assertions C exécutées** (somme des `n/n`
-  des 7 suites) + **32 programmes BASIC** (`tests/test_*.bas`), 100 % verts
-  (revérifié 2026-10-23). `tests/fatal_stop.bas` est une fixture de `test_fatal.c`,
+- État : `make test-all` = **lint** + **441 assertions C exécutées** (somme des `n/n`
+  des 7 suites) + **35 programmes BASIC** (`tests/test_*.bas`), 100 % verts
+  (revérifié 2026-12-13). `tests/fatal_stop.bas` est une fixture de `test_fatal.c`,
   **pas** un test de la boucle `.bas` : il explique le « 33 » que portaient
   autrefois ce fichier et `PLAN.md`
 - La sonde sait **injecter l'entrée standard** (7ᵉ élément du tuple de sonde) :

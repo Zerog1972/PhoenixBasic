@@ -18,7 +18,7 @@ make          # compiler l'émulateur
 ## Tests
 
 ```bash
-mingw32-make test-all   # 427 assertions C exécutées (7 suites) + 32 programmes BASIC
+mingw32-make test-all   # 441 assertions C exécutées (7 suites) + 35 programmes BASIC
                       # sous MSYS2 : export PATH=/c/Apps/mingw64/bin:$PATH
                       # (sous cmd.exe, seul `mingw32-make` existe)
 ./build/gfabasic tests/test_if.bas   # un programme de test isolé (IF/THEN/ELSE)
@@ -164,7 +164,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Chaînes** | 31 fonctions : LEN, ASC, CHR$, VAL, VAL?, LEFT$/RIGHT$/MID$, INSTR, RINSTR, UPPER$/LCASE$/LOWER$/, UCASE$, TRIM$, STR$, BIN$, HEX$, OCT$, SPACE$, STRING$, MKI$/MKL$/MKS$/MKF$/MKD$, CVI/CVL/CVS/CVF/CVD — aller-retours `MK*`/`CV*` vérifiés |
 | **Opérateurs bits** | BTST, BSET, BCLR, BCHG, SHL, SHR, ROL, ROR |
 | **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT b() = TRANS(a())`, `MAT PRINT a()` — valeurs vérifiées à l'exécution. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
-| **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (formats #, ##.##, **, $$, +, -, virgules — le format exposant `^^` n'est **pas** implémenté, D15), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
+| **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (formats #, ##.##, **, $$, +, -, virgules — format exposant `^^` implémenté le 2026-12-13, D15), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
 | **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST, CHAIN |
 | **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
 | **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en forme `n, pts&()` (⚠️ formes restreintes : voir Limitations) |
@@ -212,9 +212,21 @@ mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libub
 
 En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
 `ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et surtout **8 défauts ouverts** — dont
-plusieurs **écarts silencieux** entre ce que promet un programme GFA et ce qu'exécute
-l'interpréteur (`MAT` D8′, `PRINT USING "^^"` D15).
+`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et **3 défauts ouverts** (solde de D6 —
+périphériques série —, D7′ — points sur pile —, D22 — instruction `CALL` absente
+du parser).
+
+Six écarts de plus ont été **corrigés le 2026-12-13** : `RESUME` nu qui rejouait la
+faute en **boucle silencieuse** (D5 — il rejoue désormais l'énoncé entier, avec garde
+anti-récursion), `MAT XCPY a()=b()` selon le manuel (D4), le produit scalaire
+`MAT a = 3 * a()` et le refus net de `MAT a = ABS(a())` qui **mettait la matrice à
+zéro sans erreur** (solde de D8′), l'instruction `WAVE` (D12), le format exposant
+`PRINT USING "^^"` rendu littéral (D15), et les préfixes `L:`/`W:` sur les appels
+système + les périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` (D6, en partie). Au
+passage, un défaut **latent** du lexer : `gfa_lexer_peek_token` rembobinait le
+curseur et faisait **réémettre** le token peeké à sa consommation (D21 —
+`STR$(f)` rendait `)` deux fois dès qu'un appeulant consommait son peek ; la suite
+n'en contenait aucun).
 
 Onze écarts de ce genre ont été **corrigés le 2026-10-23** : `CEIL`/`CINT` (D10),
 `KEY n,s$` (D13), `SHEL_*(…)` (D14), `PRINT AT` (D16), **`EVERY`/`AFTER` qui ne rappelaient
@@ -249,15 +261,17 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | `MALLOC` | Partiel — le libéré n'est pas complet |
 | Graphiques restants | BITBLT, VSETCOLOR, BOUNDARY, ARECT non câblés (le token existe, pas le parser) |
 | `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Corrigé** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`). Reste : la forme « points sur la pile » (`POLYLINE 2, 10,10,20,20`) n'est pas parsée, et 128 points maximum (erreur 27) |
-| **Matrices (`MAT`)** | Audit exécuté forme par forme (2026-10-20) : **4 formes sur 16** donnent le résultat attendu (`SET`, `CPY`, `TRANS`, `PRINT`). **Cinq s'exécutent en rendant une valeur fausse** : `b() + a()` → `5` au lieu de `7`, `a() - b()` → `-2` au lieu de `3`, `b() * a()` → `0`, `ABS(a())` → `0`, `DET()` → `0` — les utiliser produira un calcul incorrect **sans message**. **Sept formes sont refusées** : `CLR`, `ONE`, `CON`, `IDENTITY`, `NEG`, `XCPY`, `MAT READ`, et le produit par un scalaire `MAT a = 3 * a()`. `INV`/`RANG`/`NORM`/`INPUT` n'ont aucune sonde : ne pas les considérer comme disponibles. Voir PLAN.md **D8'** |
+| **Matrices (`MAT`)** | **Les 14 formes du cahier §11.2 sont justes** (mesurées, formées par sonde), `MAT XCPY a()=b()` (transposition à la copie, selon le manuel) et le produit scalaire `MAT a = 3 * a()` en plus depuis le 2026-12-13. `MAT a = ABS(a())`, forme **hors cahier**, est **refusée explicitement** — elle mettait la matrice à zéro silencieusement. `INV`/`RANG`/`NORM`/`INPUT`/`DET` sont sondés et justes. Voir PLAN.md **D4/D8′** |
 | Random I/O (`GET#`/`PUT#`) | Fonctionnel depuis le 2026-10-23 (D3) — voir la ligne `FIELD` ci-dessous |
 | `BGET` / `BPUT` | **Conforme au manuel GFA 3.5** : `BGET #i,adr,cnt` / `BPUT #n,adr,cnt`, la **seule** forme que le manuel connaisse, aller-retour vérifié octet pour octet. **D1 est retiré le 2026-10-23 : double fausse alerte** — la « forme GFA `BGET #n, var` » n'existe pas, et le décalage d'octet non plus. `adr` désigne la mémoire 68k émulée (vmem), comme `PEEK`/`POKE` |
 | `FIELD` | **Multi-champs, aller-retour vérifié** depuis le 2026-10-23 (**D2/D3 corrigés**) : `FIELD #1, 4 AS A$, 4 AS B$` passe, `LSET` justifie à gauche, `RSET` à droite (espaces de comblement), `PUT #n,r` écrit l'enregistrement sur le disque, `GET #n,r` le déballle dans les variables, `RECORD #n,r` replace le curseur. Les numéros d'enregistrement partent de **1**, comme dans le manuel. Seule la seconde forme du manuel, `FIELD #n, num AT(pointeur)` (variables **numériques** dans l'enregistrement), reste hors périmètre |
 | `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. Depuis le 2026-10-23 ces stubs **dépilent leurs arguments** : `SHEL_FIND` rend 1 avec ou sans argument |
 | `EVERY` / `AFTER` | **Fonctionnels depuis le 2026-10-23** (`EVERY` périodique, `AFTER` une seule fois). Deux bornes à connaître : le `GOSUB` est joué **entre deux instructions** — une instruction longue (tri, `MAT`, lecture) se termine d'abord — et l'appel de timer est **jeté** si le handler est déjà empilé 8 fois, pour qu'un `EVERY` court ne fasse pas déborder la pile. `PAUSE` et `DELAY` laissent passer les timers |
-| `WAVE` | Rejeté en parse alors que le cahier §8.18 le spécifie (`WAVE canal, enveloppe, forme, periode, duree, freq`) : le runtime sait le faire, le parser n'a pas d'instruction `WAVE`. `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument. Voir PLAN.md **D12** |
+| `WAVE` | **Fonctionnel depuis le 2026-12-13** (`WAVE canal, enveloppe, forme, periode, duree, freq`, cahier §8.18) — l'instruction était lexiquée mais sans handler de parse ; le cas du runtime était inatteignable (D12). `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument |
 | `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |
-| `PRINT USING "^^"` | Le format exposant est rendu **littéralement** : `PRINT USING "##.^^"; 12345` → `12.^^` (attendu : une notation en `E+`). Les autres formats annoncés fonctionnent. Voir PLAN.md **D15** |
+| `PRINT USING "^^"` | **Fonctionnel depuis le 2026-12-13** : toute séquence de `^` active le format exposant, le nombre de chiffres d'exposant vaut `carets − 1` (`PRINT USING "###.##^^^"; 16` → `16.00E+00`). Voir PLAN.md **D15** |
 | AES / VDI | `APPL_INIT`, `WIND_OPEN`, `FORM_ALERT`, `MENU_*`, `INTIN`, `PTSIN`, `WORK_OUT` : stubs retournant des valeurs factices. `CONTRL` inutilisable en instruction |
-| `W:` / `L:` | Préfixes parsés **sans effet** : la valeur modifiée dans la procédure n'est pas propagée à l'appelant |
-| `RESUME` nu | Rejoue l'instruction fautive : à n'utiliser qu'avec un handler **échappé par un `GOTO`**, sinon boucle infinie. `RESUME NEXT` fonctionne |
+| `W:` / `L:` | **Préfixes de type d'appel système fonctionnels** depuis le 2026-12-13 : `XBIOS(25, 1, L:z)`, `BIOS(0, W:w)` passent (identité — les valeurs internes sont 32 bits ; la coupure 16 bits réelle des arguments non préfixés n'est pas modélisée). En revanche `W:`/`L:` sur un appel de `PROCEDURE` reste **sans effet de passage** : le manuel ne documente ce préfixe que pour les appels système et `CALL` |
+| `RESUME` nu | **Fonctionnel depuis le 2026-12-13** (D5) : rejoue l'**énoncé entier** ; une seconde faute au même énoncé est fatale (garde anti-récursion) au lieu de boucler. `RESUME` hors contexte d'erreur → erreur 92. `RESUME NEXT` fonctionnait déjà |
+| Périphériques | `OPEN "O", #1, "CON:"` (et `STD:`, `VID:` → sortie courante ; `LST:`, `PRN:` → flux d'erreur) fonctionne depuis le 2026-12-13 ; `CLOSE` ne ferme pas les flux standards. `AUX:`/`MID:`/`IKB:` (RS232/MIDI) refusés : non émulés |
+| `CALL` | L'instruction `CALL addr` (code machine) est **absente du parser** (D22) — le mot est lexiqué, aucun énoncé ne le reconnaît |

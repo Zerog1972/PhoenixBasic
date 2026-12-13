@@ -340,6 +340,12 @@ PROBES = [
     ("Rejet AUX: (serie non emulee)", "D6", ['OPEN "O", #1, "AUX:"',
                                              'PRINT "NO-AUX"', "END"], None,
      "MANquant"),
+    # D22 : l'instruction CALL (code machine) est absente du parser — le mot
+    # est lexique mais aucun handler d'enonce. Sonde ouverte MANquant, la
+    # forme sera basculee avec l'implementation (vm emulerait un CALL vers
+    # la vmem : voir manuel node « CALL »).
+    ("CALL instruction (D22)", "D6", ["q5 = 5", "CALL q5", 'PRINT "CALLOK"',
+                                      "END"], None, "MANquant"),
     # ---------------- C1 AES / C3 VDI ---------------------------------
     ("APPL_INIT", "C1", ['PRINT "AI="; APPL_INIT()', "END"], None, "STUB"),
     ("WIND_OPEN", "C1", ['PRINT "WO="; WIND_OPEN(7,1,1,1,1,1,1,1)', "END"], None,

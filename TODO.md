@@ -43,14 +43,7 @@
    connait que `BGET #i,adr,cnt` (déjà implémentée) et l'aller-retour est exact ; sa
    reproduction annoncée utilisait une forme d'`OPEN` que l'interpréteur ne connait
    pas, donc n'avait jamais pu échouer.
-   Restent, dans l'ordre : D2 `FIELD` multi-champs, D3 round-trip random I/O vide,
-   D5 `RESUME` nu (boucle),
-   D4 `MAT XCPY`/`MAT NEG`, D12 (handler d'instruction `WAVE` — `BEEP` sans argument
-   est conforme au cahier §8.18, ce n'est pas un défaut), D15 (`PRINT USING "^^"`, ou
-   le retirer du README), et le solde de **D8'** : produit scalaire × matrice
-   (`MAT a = 3 * a()`) et refus net des formes hors cahier (`MAT a = ABS(a())` met la
-   matrice à zéro sans erreur). Les 14 formes du cahier 11.2 sont justes depuis ce
-   jour — vérifier l'écriture avant d'ouvrir un nouveau défaut `MAT`.
+
    Quatrième passe : **D2 et D3 corrigés**, les enregistrements directs marchent
    (`FIELD` multi-champs, `LSET`/`RSET` justifiés, `PUT#`/`GET#` sur le disque,
    `RECORD #n,r`, numérotation 1-based). Cinq causes emboîtées, dont `OPEN "R"`
@@ -61,16 +54,28 @@
    Le manuel ne décrit qu'une forme non couverte : `FIELD #n, num AT(pointeur)`. Même règle hors
    `MAT` : vérifier la **source de référence** avant d'ouvrir un défaut (manuel
    GFA-BASIC 3.5, référence citée dans `AGENTS.md`).
+   Cinquième passe (**2026-12-13**) : **D5** (`RESUME` rejoue l'énoncé entier depuis
+   `OP_LINE_NUM`, garde anti-récursion, `RESUME` nu hors contexte → erreur 92),
+   **D4** (`MAT XCPY a()=b()` selon le manuel ; `NEG(a())` hors manuel → erreur
+   explicite), **D12** (instruction `WAVE` câblée AST→opcode), **D15** (toute
+   séquence de `^` active l'exposant, chiffres = carets − 1), **solde de D8'**
+   (`MAT a = 3 * a()`, refus net de `ABS(matrice)`), **D6 en partie** (préfixes
+   `L:`/`W:` sur appels système, périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:`)
+   et le défaut **latent D21** (`peek` du lexer rembobinait le curseur → token
+   dupliqué à la consommation ; 15 assertions dans `test_lex`). Ouverture de
+   **D22** : l'instruction `CALL` est absente du parser.
 3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
-Les défauts **ouverts** (D4…D6, D7′, D8′ réduit, D12, D15 — **D1 retiré : double
+Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
+`PROCEDURE` —, D7′, D22 — `CALL` absent du parser — ; **D1 retiré : double
 fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
 D14, D16, D17, D18, D19, D20, puis D2 et D3 le 2026-10-23, les quatre premiers
-ouverts la veille par l'audit « README vs binaire ») sont
+ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde de
+D8′, D21 et une partie de D6 le 2026-12-13) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **125** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **160** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (548 tokens) bloque en
