@@ -2075,6 +2075,48 @@ static ast_node *parse_matrix_name(gfa_parser *parser)
 }
 
 /*
+ * mat_lexer_save / mat_lexer_restore - Instantane de l'etat du lexer pour le
+ * parsing « tenter puis revenir en arriere » des formes MAT. Meme principe que
+ * gfa_lexer_peek_token : copie superficielle du token courant, l'etat du
+ * scanner tient dans les champs que peek sauvegarde deja. Sans ce retour en
+ * arriere, tester le produit scalaire `MAT a = 3 * b()` consommait `3` avant
+ * de savoir si la suite est une matrice, sans chemin de retour vers
+ * `MAT a = <expression>` (parse_expression avalerait d'ailleurs `3 * b()` en
+ * entier, rendant `0` — c'est exactement le defaut D8' mesure).
+ */
+typedef struct {
+    int         pos;
+    int         line;
+    int         column;
+    int         line_start;
+    int         has_peek;
+    gfa_token   current;
+    gfa_token   peek;
+} mat_lexer_state;
+
+static void mat_lexer_save(gfa_lexer *lx, mat_lexer_state *s)
+{
+    s->pos        = lx->pos;
+    s->line       = lx->line;
+    s->column     = lx->column;
+    s->line_start = lx->line_start;
+    s->has_peek   = lx->has_peek;
+    s->current    = lx->current;
+    s->peek       = lx->peek;
+}
+
+static void mat_lexer_restore(gfa_lexer *lx, const mat_lexer_state *s)
+{
+    lx->pos        = s->pos;
+    lx->line       = s->line;
+    lx->column     = s->column;
+    lx->line_start = s->line_start;
+    lx->has_peek   = s->has_peek;
+    lx->current    = s->current;
+    lx->peek       = s->peek;
+}
+
+/*
  * parse_mat - Instruction MAT (GFA 8.6).
  *   MAT READ a | MAT INPUT a | MAT PRINT a
  *   MAT CLR a  | MAT ONE a
@@ -2170,6 +2212,19 @@ static ast_node *parse_mat(gfa_parser *parser)
                 gfa_lexer_next(parser->lexer);
             return node;
         }
+        if (parse_ident_is(name, "XCPY")) {
+            /* D4 (PLAN.md) — forme du manuel : `MAT XCPY a([i,j])=b([k,l])
+               [,h,w]`. Les indices sont consommes par parse_matrix_name (comme
+               pour MAT CPY, ou ils etaient deja ignores) ; la taille [h,w]
+               reste refusee faute de copeau, et le sera PARSE, pas 0. */
+            gfa_lexer_next(parser->lexer);
+            node->value.int_val = (long)MAT_OP_XCPY;
+            node->left = parse_matrix_name(parser);
+            if (gfa_lexer_current_token(parser->lexer) == TOK_EQ)
+                gfa_lexer_next(parser->lexer);
+            node->body = parse_matrix_name(parser);
+            return node;
+        }
     }
 
     /* MAT a = … */
@@ -2219,6 +2274,57 @@ static ast_node *parse_mat(gfa_parser *parser)
                 node->value.int_val = (long)MAT_OP_CPY;
             }
             return node;
+        }
+        /* D8' : refus net d'une fonction scalaire appliquee a une matrice.
+           `MAT a = ABS(a())` n'est pas une forme du manuel : ABS est un
+           mot-cle scalaire, la ligne se lisait `MAT a = ABS(a)`, rendait 0,
+           et SET mettait la matrice a zero SANS MESSAGE. Un `nom( )` a
+           l'interieur de ABS( … ) en tete du RHS est desormais refuse. */
+        if (t == TOK_ABS) {
+            mat_lexer_state st;
+            mat_lexer_save(parser->lexer, &st);
+            gfa_lexer_next(parser->lexer);            /* ABS */
+            if (gfa_lexer_current_token(parser->lexer) == TOK_LPAREN) {
+                gfa_lexer_next(parser->lexer);
+                if (gfa_lexer_current_token(parser->lexer)
+                        == TOK_IDENTIFIER) {
+                    gfa_lexer_next(parser->lexer);
+                    if (gfa_lexer_current_token(parser->lexer)
+                            == TOK_LPAREN) {
+                        gfa_lexer_next(parser->lexer);
+                        if (gfa_lexer_current_token(parser->lexer)
+                                == TOK_RPAREN) {
+                            PARSER_ERROR(parser,
+                                "Scalar function on a matrix in MAT");
+                            return node;
+                        }
+                    }
+                }
+            }
+            mat_lexer_restore(parser->lexer, &st);
+        }
+        /* D8' : produit par un scalaire, `MAT a = 3 * b()` (et `k * b()`).
+           parse_factor ne consomme que le facteur tete ; si `*` est suivi
+           d'un IDENT, c'est la forme scalaire, sinon on rembobine et la
+           suite part en MAT OP_SET comme avant (`MAT a = 2 + 3`, `= 6`).
+           parse_expression ne pouvait pas servir ici : il avale `3 * b()`
+           entier, `b()` rendant 0 comme tout nom inconnu — le defaut.
+           Note : apres `*`, un IDENT non dimensionne en matrice rend
+           l'erreur 15 visible, pas un 0 silencieux. */
+        {
+            mat_lexer_state st;
+            ast_node *scalar;
+            mat_lexer_save(parser->lexer, &st);
+            scalar = parse_factor(parser);
+            if (gfa_lexer_current_token(parser->lexer) == TOK_STAR &&
+                gfa_lexer_peek_token(parser->lexer) == TOK_IDENTIFIER) {
+                gfa_lexer_next(parser->lexer);        /* '*' */
+                node->value.int_val = (long)MAT_OP_SCALAR;
+                node->step = scalar;
+                node->body = parse_matrix_name(parser);
+                return node;
+            }
+            mat_lexer_restore(parser->lexer, &st);
         }
         node->value.int_val = (long)MAT_OP_SET;
         node->step = parse_expression(parser);

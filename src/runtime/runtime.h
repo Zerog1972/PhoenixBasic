@@ -328,6 +328,10 @@ typedef enum {
     OP_PRINT_CHAN_NL = 204, /* PRINT # : fin d'instruction -> retour ligne */
     OP_PRINT_CHAN_ZONE = 205, /* PRINT # : virgule -> zone de 16 colonnes  */
     OP_MAT_BASE     = 206,  /* pile [valeur] ; MAT BASE = n (cahier 11.2)  */
+    OP_MAT_XCPY     = 207,  /* D4 : cible=operand, source=operand2 — copie
+                               en transposant (manuel : « rows and columns of
+                               matrix b are swapped while it is copied to a ») */
+    OP_MAT_SCALAR   = 208,  /* D8' : pile [scalaire] ; MAT a = 3 * b()      */
 
     OP_COUNT
 } gfa_opcode;

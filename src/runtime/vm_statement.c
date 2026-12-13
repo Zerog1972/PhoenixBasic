@@ -2000,7 +2000,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
         case OP_MAT_TRANS: case OP_MAT_INV: case OP_MAT_DET:
         case OP_MAT_RANG: case OP_MAT_NORM: case OP_MAT_SET:
         case OP_MAT_PRINT: case OP_MAT_READ: case OP_MAT_INPUT:
-        case OP_MAT_BASE:
+        case OP_MAT_BASE: case OP_MAT_XCPY: case OP_MAT_SCALAR:
             {
                 int sub;
                 const char *target = "";
@@ -2025,6 +2025,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 else if (inst->opcode == OP_MAT_PRINT) sub = MAT_OP_PRINT;
                 else if (inst->opcode == OP_MAT_INPUT) sub = MAT_OP_INPUT;
                 else if (inst->opcode == OP_MAT_BASE) sub = MAT_OP_BASE;
+                else if (inst->opcode == OP_MAT_XCPY) sub = MAT_OP_XCPY;
+                else if (inst->opcode == OP_MAT_SCALAR) sub = MAT_OP_SCALAR;
                 else sub = MAT_OP_READ;
 
                 if (inst->operand.str_index >= 0 &&
@@ -2057,6 +2059,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                         }
                         break;
                     case MAT_OP_SET:
+                    case MAT_OP_SCALAR:  /* le scalaire arrive comme pour SET */
                         if (rt->sp >= 1) {
                             v1 = gfa_value_pop(rt);
                             value = gfa_value_to_float(v1);

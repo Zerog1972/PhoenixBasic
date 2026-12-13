@@ -212,8 +212,12 @@ PROBES = [
      None, "DOIT-ECHOUER"),
     ("MAT a = NEG(a())", "D8'", ["DIM a(1,1)", "MAT a = 3", "MAT a = NEG(a())",
                                  "END"], None, "DOIT-ECHOUER"),
+    # Corrige le 2026-12-13 : `MAT a = 3 * a()` partait en MAT_OP_SET avec un
+    # scalaire evalue a 0 (parse_expression avalait `3 * a()`, `a()` rendant 0
+    # comme tout nom inconnu) : la matrice etait remise a zero sans message.
+    # Bascule DOIT-ECHOUER -> OK avec valeur verifiee, dans le commit du code.
     ("MAT a = 3 * a()", "D8'", ["DIM a(1,1)", "MAT a = 2", "MAT a = 3 * a()",
-                                "END"], None, "DOIT-ECHOUER"),
+                                'PRINT "S=";a(0,0)', "END"], "S=6", "OK"),
     # MAT READ est la forme du cahier (11.2, ligne 761). Elle echouait en
     # erreur 34 « Out of DATA » sur un programme qui vient de declarer ses
     # donnees : le noyau parcourait rt->data_*, table que personne ne remplit,
@@ -243,6 +247,32 @@ PROBES = [
      "V=22", "OK"),
     ("MAT XCPY", "D4", ["DIM a(1,1)", "MAT a = 2", "MAT XCPY(a(), 1, 1, 2)",
                         "END"], None, "MANquant"),
+    # --- D4 CORRIGE le 2026-12-13 : la forme du MANUEL, pas la forme
+    # « fonction » ci-dessus (qui ne figure ni au manuel ni au cahier et
+    # reste refusee — la sonde reste comme trace). Manuel GFA-BASIC 3.5,
+    # « Copy and Transposition commands » : « MAT XCPY a([i,j])=b([k,l])
+    # [,h,w] works … except that matrix b is being transposed while being
+    # copied to matrix a … Array b remains unchanged. » Les deplaces [i,j]
+    # et la taille [h,w] ne sont pas implementes : la forme complete est
+    # acceptee mais les indices sont ignores (comme pour MAT CPY).
+    ("MAT XCPY a()=b() (manuel)", "D4", ["DIM a(1,1)", "a(0,0)=1",
+     "a(0,1)=2", "a(1,0)=3", "a(1,1)=4", "DIM b(1,1)", "MAT XCPY b() = a()",
+     'PRINT "X=";b(0,0);b(0,1);b(1,0);b(1,1)', 'PRINT "B=";a(1,0)', "END"],
+     "X=1324", "OK"),
+    # --- D8' : solde de l'arithmetique MAT (scalaire et refus propres).
+    ("MAT a = 3 * a() (scalaire, en place)", "D8'", ["DIM a(1,1)",
+     "a(0,0)=1", "a(0,1)=2", "a(1,0)=3", "a(1,1)=4", "MAT a = 3 * a()",
+     'PRINT "S=";a(0,0);a(0,1);a(1,0);a(1,1)', "END"], "S=36912", "OK"),
+    ("MAT c = k * a() (scalaire variable)", "D8'", ["DIM a(1,1)",
+     "a(0,0)=2", "k=3", "MAT c = k * a()", 'PRINT "S=";c(0,0)', "END"],
+     "S=6", "OK"),
+    # ABS sur matrice : hors manuel. AVANT, `MAT a = ABS(a())` mettait la
+    # matrice a zero SANS MESSAGE (le 0 de « tout nom inconnu »). Depuis,
+    # c'est un refus PARSE explicite — la sonde attend le refus, pas le 0.
+    ("MAT a = ABS(a()) refuse", "D8'", ["DIM a(1,1)", "a(0,0)=-3",
+     "MAT a = ABS(a())", "END"], None, "MANquant"),
+    ("MAT a = NEG(a()) refuse", "D8'", ["DIM a(1,1)", "a(0,0)=-3",
+     "MAT a = NEG(a())", "END"], None, "MANquant"),
     # ---------------- C5 fichiers random ------------------------------
     ("FIELD 1 champ", "C5", ['OPEN "W" AS #1', "FIELD #1, 4 AS A$", "CLOSE #1",
                              "END"], None, "PARTIEL"),

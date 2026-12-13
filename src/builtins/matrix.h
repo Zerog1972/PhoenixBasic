@@ -34,6 +34,8 @@ extern "C" {
 #define MAT_OP_RANG    13
 #define MAT_OP_NORM    14
 #define MAT_OP_BASE    15
+#define MAT_OP_XCPY    16  /* Manuel : MAT XCPY a()=b() — copie en transposant */
+#define MAT_OP_SCALAR  17  /* D8' : MAT a = 3 * b() — produit scalaire       */
 
 /*
  * gfa_matrix_get — Recherche une matrice par nom.

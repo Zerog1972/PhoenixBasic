@@ -1107,7 +1107,10 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
             /* Arguments de pile. MAT BASE = n prend son valeur exactement comme
                MAT a = n : sans elle, la base restait a 0 et le noyau ne voyait
                qu'une absence d'argument (defaut de `MAT BASE`, cahier 11.2). */
-            if ((sub == MAT_OP_SET || sub == MAT_OP_BASE) && node->step != NULL)
+            /* MAT_OP_SCALAR (`MAT a = 3 * b()`) pousse son scalaire exactement
+               comme MAT_OP_SET pousse sa valeur. */
+            if ((sub == MAT_OP_SET || sub == MAT_OP_BASE ||
+                 sub == MAT_OP_SCALAR) && node->step != NULL)
                 cg_expression(ctx, node->step);
             if (src2 != NULL)
                 cg_emit_str(ctx, OP_PUSH_STRING, src2);
@@ -1130,6 +1133,8 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                OP_MAT_CLR sur une cible inexistante : erreur 15, et la base
                jamais reglee. Le noyau, lui, savait deja le faire. */
             else if (sub == MAT_OP_BASE)  mop = OP_MAT_BASE;
+            else if (sub == MAT_OP_XCPY)  mop = OP_MAT_XCPY;
+            else if (sub == MAT_OP_SCALAR) mop = OP_MAT_SCALAR;
             else                          mop = OP_MAT_CLR;
             /* MAT INPUT : comme READ mais depuis la console */
             if (sub == MAT_OP_INPUT) mop = OP_MAT_INPUT;

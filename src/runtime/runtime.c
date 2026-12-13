@@ -1330,6 +1330,7 @@ static int execute_instruction(gfa_runtime *rt)
         case OP_PRINT: case OP_PRINT_AT: case OP_PRINT_USING: case OP_PRINT_NL:
         case OP_PRINT_ZONE: case OP_PRINT_CHAN_NL: case OP_PRINT_CHAN_ZONE:
         case OP_MAT_BASE:
+        case OP_MAT_XCPY: case OP_MAT_SCALAR:
         case OP_BLOAD: case OP_BSAVE: case OP_BGET: case OP_BPUT:
         case OP_PRINT_CHAN: case OP_INPUT_FILE: case OP_CLS: case OP_OPENW:
         case OP_CLOSEW: case OP_COLOR: case OP_LINE_GFX: case OP_BOX_GFX:

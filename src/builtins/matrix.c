@@ -327,6 +327,51 @@ static gfa_variable *mat_trans(gfa_symbol_table *tab, const char *name,
     return dst;
 }
 
+/*
+ * mat_scalar_mul — dst[i][j] = v * src[i][j]. Le calcul passe par le tampon :
+ * la cible peut ETRE la source (`MAT a = 3 * a()`), et `gfa_matrix_ensure`
+ * remet le bloc a zero — meme piege que mat_add/mat_sub (defaut D8').
+ */
+static int mat_scalar_mul(gfa_symbol_table *tab, const char *dst,
+                          gfa_variable *src, double v)
+{
+    int r, c, rows, cols;
+    double *buf;
+
+    rows = mat_rows(src);
+    cols = mat_cols(src);
+    buf = mat_result_new(rows, cols);
+    if (buf == NULL) return GFA_ERR_OUT_OF_MEMORY;
+    for (r = 0; r < rows; r++)
+        for (c = 0; c < cols; c++)
+            buf[(size_t)r * (size_t)cols + (size_t)c] =
+                v * mat_get(src, r, c);
+    (void)mat_result_store(tab, dst, rows, cols, buf);
+    mat_result_free(buf);
+    return 0;
+}
+
+/*
+ * mat_var_scalar — Valeur numerique d'une variable simple (scalaire GFA).
+ * Retourne 0 si la variable est absente ou n'est pas numerique.
+ */
+static int mat_var_scalar(gfa_symbol_table *tab, const char *name,
+                          double *out)
+{
+    gfa_variable *v;
+
+    if (tab == NULL || name == NULL) return 0;
+    v = gfa_var_lookup(tab, name);
+    if (v == NULL || v->type == GFA_VAR_ARRAY) return 0;
+    switch (v->type) {
+        case GFA_VAR_LONG:  *out = (double)v->value.long_val;  return 1;
+        case GFA_VAR_WORD:  *out = (double)v->value.word_val;  return 1;
+        case GFA_VAR_BYTE:  *out = (double)v->value.byte_val;  return 1;
+        case GFA_VAR_BOOL:  *out = (double)v->value.bool_val;  return 1;
+        default:            *out = v->value.float_val;         return 1;
+    }
+}
+
 /* Determinant (Laplace / elimination) */
 static double mat_det_val(gfa_variable *a)
 {
@@ -747,6 +792,28 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
             return 0;
         }
 
+    case MAT_OP_XCPY:
+        /* Manuel GFA-BASIC 3.5, « Copy and Transposition commands » :
+           « MAT XCPY a([i,j])=b([k,l])[,h,w] works basically in the same
+           manner as MAT CPY …, except that matrix b is being transposed
+           while being copied to matrix a … Array b remains unchanged. »
+           Les deplaces (i,j)/(k,l) et la taille (h,w) ne sont pas parses :
+           seule la forme complete est servie ; un desaccord de dimensions
+           est visible par l'erreur #81 du cahier 11.2. */
+        a = gfa_matrix_get(tab, src1);
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        if (mat_trans(tab, target, a) == NULL) return GFA_ERR_OUT_OF_MEMORY;
+        return 0;
+
+    case MAT_OP_SCALAR:
+        /* D8' : `MAT a = 3 * b()` — chaque case de b fois le scalaire.
+           Le scalaire arrive par la pile, comme MAT OP_SET ; la source est
+           src1 (le nom apres le *). */
+        a = gfa_matrix_get(tab, src1 ? src1 : target);
+        if (a == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
+        if (!has_value) value = 0.0;
+        return mat_scalar_mul(tab, target, a, value);
+
     case MAT_OP_ADD:
         a = gfa_matrix_get(tab, src1);
         b = gfa_matrix_get(tab, src2);
@@ -771,6 +838,21 @@ int gfa_matrix_exec(gfa_runtime *rt, int sub_op, const char *target,
     case MAT_OP_MUL:
         a = gfa_matrix_get(tab, src1);
         b = gfa_matrix_get(tab, src2);
+        /* D8' : operande non-matrice mais variable numerique = scalaire.
+           Le manuel connait la forme mixte (`MAT MUL a(),x` : « Linear
+           operations ») ; `MAT a = k * b()` arrive donc en MUL avec un nom
+           simple d'un cote. On traite par la meme voie que MAT_OP_SCALAR,
+           dans l'autre sens comme dans celui-la. */
+        if (a == NULL && b != NULL) {
+            double sv;
+            if (mat_var_scalar(tab, src1, &sv))
+                return mat_scalar_mul(tab, target, b, sv);
+        }
+        if (b == NULL && a != NULL) {
+            double sv;
+            if (mat_var_scalar(tab, src2, &sv))
+                return mat_scalar_mul(tab, target, a, sv);
+        }
         if (a == NULL || b == NULL) return GFA_ERR_ARRAY_NOT_DIMENSIONED;
         /* #83 : le produit n'est defini que si cols(a) = rows(b). */
         if (mat_cols(a) != mat_rows(b)) return GFA_ERR_MAT_PRODUCT_UNDEF;
