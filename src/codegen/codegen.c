@@ -425,6 +425,12 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
           cg_emit(ctx, OP_SOUND); }
         break;
 
+    case AST_WAVE:  /* D12 : six arguments, ordre du cahier 8.18 */
+        { ast_node *arg = node->left;
+          while (arg) { cg_expression(ctx, arg); arg = arg->right; }
+          cg_emit(ctx, OP_WAVE); }
+        break;
+
     case AST_COLOR:
         if (node->left) {
             cg_expression(ctx, node->left);

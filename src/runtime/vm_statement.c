@@ -952,6 +952,30 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             gfa_beep();
             break;
 
+        case OP_WAVE:
+            /* WAVE canal, enveloppe, forme, periode, duree, freq (D12,
+               cahier 8.18). Meme traitement que le cas expression de
+               vm_builtin.c — les deux formes d'une meme fonction ne doivent
+               pas diverger : canal, freq, duree (en ms, comme l'existante),
+               volume median, enveloppe transmise. Les champs « forme » et
+               « periode » (module 68k) ne sont pas simules par l'hote :
+               les consommer sans erreur est le contrat mesure. */
+            {
+                int ch = 0, freq = 0, duree = 0, env = 0;
+                if (rt->sp >= 6) {
+                    gfa_value *vals[6]; int k;
+                    for (k = 5; k >= 0; k--) vals[k] = gfa_value_pop(rt);
+                    if (vals[0]) ch   = (int)gfa_value_to_long(vals[0]);
+                    if (vals[1]) env  = (int)gfa_value_to_long(vals[1]);
+                    if (vals[4]) duree = (int)(gfa_value_to_float(vals[4])
+                                               * 1000.0);
+                    if (vals[5]) freq = (int)gfa_value_to_long(vals[5]);
+                    for (k = 0; k < 6; k++) if (vals[k]) os_mem_free(vals[k]);
+                }
+                gfa_sound(ch, freq, duree, 50, env);
+            }
+            break;
+
         case OP_INPUT:
             var = (gfa_variable *)inst->operand.ptr_val;
             if (var != NULL) {

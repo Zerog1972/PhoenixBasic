@@ -332,6 +332,8 @@ typedef enum {
                                en transposant (manuel : « rows and columns of
                                matrix b are swapped while it is copied to a ») */
     OP_MAT_SCALAR   = 208,  /* D8' : pile [scalaire] ; MAT a = 3 * b()      */
+    OP_WAVE         = 209,  /* D12 : pile [ch][env][forme][periode][duree]
+                               [freq] — WAVE instruction (cahier 8.18)       */
 
     OP_COUNT
 } gfa_opcode;

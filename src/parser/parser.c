@@ -56,6 +56,7 @@ static ast_node *parse_function(gfa_parser *parser);
 static ast_node *parse_deffn(gfa_parser *parser);
 static ast_node *parse_fn(gfa_parser *parser);
 static ast_node *parse_sound_stmt(gfa_parser *parser);
+static ast_node *parse_wave_stmt(gfa_parser *parser);
 static ast_node *parse_graphics(gfa_parser *parser);
 static ast_node *parse_comparison(gfa_parser *parser);
 static ast_node *parse_expression(gfa_parser *parser);
@@ -1160,6 +1161,7 @@ static ast_node *parse_statement(gfa_parser *parser)
 
         /* Son */
         case TOK_SOUND:    return parse_sound_stmt(parser);
+        case TOK_WAVE:     return parse_wave_stmt(parser);
         case TOK_BEEP:
             gfa_lexer_next(parser->lexer);
             return ast_create(AST_BEEP);
@@ -3153,6 +3155,34 @@ static ast_node *parse_sound_stmt(gfa_parser *parser)
     gfa_lexer_next(parser->lexer);
 
     for (i = 0; i < 5; i++) {
+        ast_add_child(node, parse_expression(parser));
+        if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA) {
+            gfa_lexer_next(parser->lexer);
+        } else {
+            break;
+        }
+    }
+
+    return node;
+}
+
+/* ------------------------------------------------------------------ */
+/* WAVE canal, enveloppe, forme, periode, duree, freq (cahier 8.18)   */
+/*                                                                     */
+/* D12 : le mot-cle etait lexique, le cas de vm_builtin.c (forme       */
+/* expression) existait, mais aucun handler d'INSTRUCTION n'etait       */
+/* cablé dans parser.c — `WAVE 1,0,3,100,10,440` etait rejeté.         */
+/* ------------------------------------------------------------------ */
+
+static ast_node *parse_wave_stmt(gfa_parser *parser)
+{
+    ast_node *node;
+    int i;
+
+    node = ast_create(AST_WAVE);
+    gfa_lexer_next(parser->lexer);
+
+    for (i = 0; i < 6; i++) {
         ast_add_child(node, parse_expression(parser));
         if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA) {
             gfa_lexer_next(parser->lexer);

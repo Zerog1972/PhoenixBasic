@@ -95,6 +95,8 @@ typedef enum {
 
     /* Son */
     AST_SOUND,            /* SOUND ch, freq, dur, vol, env           */
+    AST_WAVE,             /* WAVE ch, env, forme, periode, duree, freq
+                             (D12 : cahier 8.18 ; forme instruction)   */
     AST_BEEP,             /* BEEP                                    */
 
     /* Evenements */

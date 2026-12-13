@@ -444,9 +444,12 @@ PROBES = [
     ("BEEP nu", "D12", ["BEEP", 'PRINT "BEEP-DONE"', "END"], "BEEP-DONE", "OK"),
     ("BEEP freq,duree", "D12", ["BEEP 440,5", 'PRINT "BEEP2-DONE"', "END"],
      "BEEP2-DONE", "MANquant"),
+    # Corrige le 2026-12-13 (D12) : handler d'instruction WAVE cablé dans
+    # parser.c (AST_WAVE) -> OP_WAVE -> gfa_sound, meme traitement que la
+    # forme expression de vm_builtin.c. Bascule MANquant -> OK avec le code.
     ("WAVE instruction", "D12", ["WAVE 1,0,3,100,10,440",
                                  'PRINT "WAVE-DONE"', "END"], "WAVE-DONE",
-     "MANquant"),
+     "OK"),
     # =============== D13 : clavier et console ==========================
     # KEY et CONOUTI ne sont que des INSTRUCTIONS (parser.c:1617-1636) : les
     # formes GFA KEY(n) et CONOUTI(n) en expression sont rejetees, comme
