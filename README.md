@@ -210,9 +210,11 @@ mingw32-make lint       # tables de mots-clés : exit 1 si un token est câblé 
 mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libubsan)
 ```
 
-En deux lignes : **Priorité B = 5 instructions** (`BITBLT`, `VSETCOLOR`, `BOUNDARY`,
-`ARECT`, `DRAW(q)`), **Priorité C = 7 gros sous-systèmes** (AES, VDI, fichiers random,
-`W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu), et **3 défauts ouverts** (solde de D6 —
+En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
+`BOUNDARY`, `ARECT`, `DRAW(q)` implémentés, avec `SETDRAW` rendu réel et la
+boussole turtle corrigée — voir PLAN.md « Sixième passe »), **Priorité C =
+7 gros sous-systèmes** (AES, VDI, fichiers random, `W:`/`L:` pour le passage
+typé, `SHEL_*`, `MERGE`, TOS étendu), et **3 défauts ouverts** (solde de D6 —
 périphériques série —, D7′ — points sur pile —, D22 — instruction `CALL` absente
 du parser).
 
@@ -259,7 +261,8 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | `HTAB`, `VTAB` | Parsés sans effet (no-op) — utiliser LOCATE |
 | `ON BREAK` | Parsé (CONT) mais sans gestion de breakpoint réelle |
 | `MALLOC` | Partiel — le libéré n'est pas complet |
-| Graphiques restants | BITBLT, VSETCOLOR, BOUNDARY, ARECT non câblés (le token existe, pas le parser) |
+| Graphiques | `BITBLT`, `VSETCOLOR`, `BOUNDARY n` (un seul argument, cf. manuel), `ARECT`, `DRAW(i)` câblés le 2026-12-13. `BOUNDARY` : pour un rectangle ou un disque pleins, bordure et remplissage sont les mêmes pixels — le drapeau ne change visiblement que le contour des polygones remplis |
+| Tortue (`DRAW` chaine) | Boussole du manuel : 0 = haut, 90 = droite, sens horaire (corrigé 2026-12-13 — l'émulateur suivait la convention mathématique). Le stylo part **levé** : dessiner exige `PD` dans la chaine, comme dans les exemples du manuel |
 | `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Corrigé** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`). Reste : la forme « points sur la pile » (`POLYLINE 2, 10,10,20,20`) n'est pas parsée, et 128 points maximum (erreur 27) |
 | **Matrices (`MAT`)** | **Les 14 formes du cahier §11.2 sont justes** (mesurées, formées par sonde), `MAT XCPY a()=b()` (transposition à la copie, selon le manuel) et le produit scalaire `MAT a = 3 * a()` en plus depuis le 2026-12-13. `MAT a = ABS(a())`, forme **hors cahier**, est **refusée explicitement** — elle mettait la matrice à zéro silencieusement. `INV`/`RANG`/`NORM`/`INPUT`/`DET` sont sondés et justes. Voir PLAN.md **D4/D8′** |
 | Random I/O (`GET#`/`PUT#`) | Fonctionnel depuis le 2026-10-23 (D3) — voir la ligne `FIELD` ci-dessous |

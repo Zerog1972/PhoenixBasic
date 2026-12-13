@@ -7,7 +7,7 @@
 >
 > Dernière vérification : **2026-12-13**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
 > Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **441 assertions C**
-> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **160 sondes**,
+> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **164 sondes**,
 > 0 écart doc/binaire), `make lint` (exit 0), et `make test-san` (exit 1 pour cause
 > de `libasan` absente — c'est son comportement documenté, jamais observé autrement).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
@@ -46,9 +46,18 @@
 > `gfa_lexer_peek_token`, casse depuis toujours et jamais sondee. Découverte
 > de passage : l'instruction `CALL` est absente du parser → **D22** ouvert.
 >
-> Compteur : **8 défauts ouverts** (était 15). Restent du lot du 2026-10-22 :
-> **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) — **D11** (`EVERY`/`AFTER`) est passé
-> de l'autre côté dans la seconde passe de la journée.
+> Sixième passe (même jour) : **Priorité B close** — `VSETCOLOR`, `ARECT`,
+> `DRAW(q)`, `BITBLT`, `BOUNDARY` (forme du manuel : **un** argument, pas
+> quatre comme l'annonçait l'audit). `SETDRAW`, « vérifié OK » depuis des
+> semaines, était un **no-op** que sa sonde ne pouvait pas voir : il posait
+> ses arguments sans effet — la forme et la vérification ont été corrigées.
+> Trois défauts tombent avec (**D23**) : boussole turtle inversée vs le
+> manuel, et tampon de commande turtle non terminé — comparaison d'un octet
+> **non initialisé** de la pile pour chaque commande à deux lettres.
+>
+> Compteur : **3 défauts ouverts** (solde de D6, D7′, D22). Était 8 au
+> matin : **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) sont tombés dans
+> la cinquième passe, **D4/D5/D8′(solde)/D21** aussi.
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
 > réécriture (`922a9b3`, `ede7896`).
 > Toutes les lignes « ✅ vérifié » ci-dessous résultent d'une **exécution réelle**
@@ -60,7 +69,7 @@
 
 ```
 mingw32-make test-all      →  exit 0   (441 assertions C exécutées + 35 programmes .bas)
-python tools/probe_features.py → exit 0   (160 sondes, 0 écart doc/binaire)
+python tools/probe_features.py → exit 0   (164 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -71,9 +80,9 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 
 | Priorité | Reste | Nature du reste |
 |----------|-------|-----------------|
-| ✅ Fait | — | Flux, procédures, maths (**hors `CEIL`/`CINT` → D10**), chaînes (31), bits (8), MAT (**4 formes sur 16 → D8'**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
+| ✅ Fait | — | Flux, procédures, maths, chaînes (31), bits (8), MAT (**14 formes du cahier justes + XCPY/scalaire depuis 2026-12-13**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
-| 🟠 B — moyen | **5 items** | `BITBLT`, `VSETCOLOR`, `BOUNDARY`, `ARECT`, `DRAW(q)` — tokens présents, parser absent |
+| ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
 | 🔴 Défauts | **3 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D7′** (points sur pile), **D22** (`CALL` absent du parser, ouvert le 2026-12-13) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
@@ -110,7 +119,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-12-13 : 160 sondes, 160 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-12-13 : 164 sondes, 164 cohérentes, 0 écart → exit 0**, et `make lint`
 (548 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -295,24 +304,28 @@ majusculation des mots-clés à la saisie.
 
 ---
 
-## 🟠 Priorité B — reste 5 items
+## ✅ Priorité B — close le 2026-12-13
 
-Tokens présents dans `keywords.c`, **aucun handler d'instruction dans `parser.c`**
-→ erreur de parse (`tok=530 UNKNOWN`). Chacun demande : handler parser + émission
-codegen + case runtime (les primitives `gfx_*` correspondantes existent déjà pour
-la plupart dans `src/graphics/gfx.h`).
+Les cinq tokens « présents mais non câblés » sont implémentés, chacun dans le
+même commit que la bascule de sa sonde. Deux des cinq formes annoncées ici ont
+été **corrigen au contact du manuel** — la table ci-dessous est celle de l'audit
+2026-10, l'implémentation suit le texte :
 
-| # | Instruction | Travail | Primitive gfx |
-|---|-------------|---------|---------------|
-| B-1 | `BITBLT sx,sy,w,h TO dx,dy` | parser (forme `TO`) + codegen | `gfx_capture` + `gfx_restore` (déjà là) |
-| B-2 | `VSETCOLOR n, val` | alias de `SETCOLOR` : 1 ligne dans le dispatch parser | `gfx_color_reg` (déjà là) |
-| B-3 | `ARECT x1,y1,x2,y2` | rectangle absolu (homologue `BOX`) | `gfx_box` / `gfx_fill_box` |
-| B-4 | `BOUNDARY x1,y1,x2,y2` | zone de remplissage pour `FILL` | à créer (`gfx_boundary`) |
-| B-5 | `DRAW(q)` (forme fonction : position/angle du curseur tortue) | `parse_primary` + case builtin | état tortue déjà dans `gfx.c` |
+| # | Instruction | Ce que le manuel dit réellement | Ce qui a été fait |
+|---|-------------|--------------------------------|-------------------|
+| B-1 | `BITBLT sx,sy,w,h TO dx,dy` | (non documenté au node cherché ; forme gardée) | `OP_BITBLT_GFX` (210) : capture→tampon→restitution (recouvrement source/destination possible). Sonde par l'**effet** : pixel recopié relu à la destination |
+| B-2 | `VSETCOLOR n, val` | même registre que `SETCOLOR` | alias de dispatch, comme `DEC`/`PC` |
+| B-3 | `ARECT x1,y1,x2,y2` | rectangle **absolu** (homologue de `BOX` relatif) | mode GFX_STMT 28 → `OP_BOX_GFX` sans translation |
+| B-4 | ~~`BOUNDARY x1,y1,x2,y2`~~ | **`BOUNDARY n`** — un seul argument : `vsf_perimeter`, interrupteur du contour des formes remplies (« n zero = no border, n non zero = border »). La forme à quatre arguments de l'audit n'existe pas | flag `gfx_boundary` (défaut 1, défaut VDI), appliqué là où l'effet est mesurable : contour des polygones remplis. Getteur pour les 3 assertions C (GFA n'a pas de fonction de relecture) |
+| B-5 | `DRAW(q)` | node DRAW, forme `DRAW(i)` ; ST NEWS (GFA 3.0) : `DRAW(0)`/`DRAW(1)` = X/Y du curseur | `AST_DRAW_QUERY` émis par `parse_primary` ; l'opcode d'interrogation (`OP_DRAW_QUERY`, 0=X/1=Y/2=angle) existait déjà — seul le chemin « expression » manquait |
 
-**Effort estimé : ~1 jour.** C'est le dernier lot « BASIC », rien de structurel.
-
-Ordre conseillé : B-2 ( trivialement l'alias ) → B-3 → B-5 → B-1 → B-4.
+Trois défauts ont été déterrés en chemin, tous tenus par sonde (**D23**, et
+`SETDRAW` qui n'était pas une sonde mais un no-op) : `SETDRAW` jetait ses
+arguments sans effet ; la boussole turtle était inversée par rapport au manuel
+(0 = haut, 90 = droite, sens horaire — l'émulateur faisait 0 = est, anti-horaire) ;
+et le parseur turtle ne terminait pas son tampon de commande, comparant un octet
+**non initialisé** de la pile pour toute commande à deux lettres. Récit complet
+à la « Sixième passe du 2026-12-13 ».
 
 ---
 
@@ -506,6 +519,24 @@ que ce que la suite exerçait. La corruption n'apparaissait que pour un appeulan
 **consommant** le peek puis poursuivant — motif inexistant avant W:/L:. Quand un
 **correctif** fait rougir des tests sur des fichiers qui ne le concernent pas, la
 première hypothèse est le terrain commun (ici `peek`), pas chacun des tests.
+
+### Sixième passe du 2026-12-13 — Priorité B close, `SETDRAW` no-op démasqué, boussole **D23**
+
+Les cinq items B sont câblés, chacun avec sa sonde basculée dans le même commit.
+Mais le worth de la passe est ce que la vérification a révélé :
+
+| Constat | Preuve | Correction |
+|---------|--------|------------|
+| **`SETDRAW` était un no-op** — et sa sonde disait « OK » depuis des semaines | la sonde vérifiait « ça s'exécute sans erreur », jamais l'effet. `OP_WINDOW_STMT` sub 7 tombait dans le `else` qui jette la pile | `SETDRAW x,y,w` écrit `turtle_x/y/angle` (le manuel : abréviation de `DRAW "MA",x,y,"TT",w`) ; sonde réécrite sur l'**effet** (`DRAW(0..2)` relit les valeurs) |
+| **Boussole turtle inversée (D23)** : « TT 90 FD 10 » montait au lieu d'aller à droite | figure du node DRAW : 0 = haut, 90 = droite, sens **horaire** ; le code faisait `(cos, −sin)` — convention mathématique (0 = est, anti-horaire) | vecteur `(sin, −cos)` ; `RT` augmente / `LT` diminue, normalisé 0..359 ; 3 sondes (TT 90, RT/LT, `LT 10` depuis 0 = 350) |
+| **Tampon de commande turtle non terminé** : les commandes à deux lettres (`FD`, `BK`…) ne partaient que **par hasard** | `char cmd[5]` déclaré par itération, seul `cmd[4]` était écrit ; les comparaisons testent `cmd[2] == '\0'` → lecture d'un octet **non initialisé** de la pile (classe ASan, jamais jouée) | le mot est terminé à sa longueur ; le cast `(int)` des coordonnées devient un arrondi (`cos(90°) = 6,1e-17` faisait passer y de 20 à 19) |
+| **Init lazy de la tortue sur état tout-nul** : `SETDRAW 0,0,0` légitime expédiait la tortue au centre (160,100) angle 90 | `DRAW(0)` renvoyait 160/100 après `SETDRAW 0,0,0` | initialisation une fois pour toutes dans `gfa_runtime_init` |
+| **`BOUNDARY` n'existe pas en 4 arguments** : la table B de l'audit 2026-10 inventait `BOUNDARY x1,y1,x2,y2` | node BOUNDARY : « `BOUNDARY n` … vsf_perimeter … n zero = no border, n non zero = border » | la **sonde a été corrigée avant l'implémentation** ; flag défaut 1 (défaut VDI 104), effet mesurable sur le contour des polygones remplis (pour un rectangle ou disque pleins, bordure = remplissage même pixel — limité et écrit) ; getteur + 3 assertions C |
+| **`OP_PUSH_CONST` lit `operand.float_val`** : une constante poussée par `emit_int` revient en dénormal lu `0` | l'assertion `BOUNDARY 7 rallume` rougeait là où `BOUNDARY 0 eteint` passait **par coïncidence** | les tests C poussent leurs constantes par `emit_float` ; les vieux cas `emit_int(bc, OP_PUSH_CONST, …)` de test_gfx ne testaient donc que l'absence de crash — à revoir à l'occasion |
+
+Leçon : une sonde qui vérifie « ça s'exécute » ne dit rien de l'effet. Les trois
+défauts D23 vivaient derrière des sondes `OK` — c'est la forme **valeur**
+(`DRAW(0)=…`) qui les a tués, rendue possible par B-5 lui-même.
 
 ### D8' en détail : `MAT` forme par forme
 
@@ -734,7 +765,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **160 sondes** au 2026-12-13 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **164 sondes** au 2026-12-13 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |

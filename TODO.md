@@ -64,7 +64,9 @@
    et le défaut **latent D21** (`peek` du lexer rembobinait le curseur → token
    dupliqué à la consommation ; 15 assertions dans `test_lex`). Ouverture de
    **D22** : l'instruction `CALL` est absente du parser.
-3. **Priorité B — 5 items** : `BITBLT`, `VSETCOLOR`, `ARECT`, `BOUNDARY`, `DRAW(q)`.
+3. ~~**Priorité B — 5 items**~~ : **faite le 2026-12-13** (`BITBLT`,
+   `VSETCOLOR`, `ARECT`, `BOUNDARY` — forme à UN argument selon le manuel —,
+   `DRAW(q)`), avec `SETDRAW` rendu réel et la boussole turtle corrigée (D23).
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
 Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
@@ -75,7 +77,7 @@ ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde 
 D8′, D21 et une partie de D6 le 2026-12-13) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **160** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **164** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (548 tokens) bloque en
