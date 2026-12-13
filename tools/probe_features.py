@@ -313,6 +313,33 @@ PROBES = [
     ("L: par reference", "C7", ["PROCEDURE incl(v)", "v = v + 1", "RETURN",
                                 "x = 5", "L:incl(x)", 'PRINT "L=";x', "END"],
      "L=6", "MANquant"),
+    # ---------------- D6 : prefixes L:/W: et peripheriques --------------
+    # Manuel GFA-BASIC 3.5, node « L: » : « XBIOS(5,L:log_base%,L:phys_base%,-1)
+    # » ; node BIOS : arguments « prefixed with W: or L: ». Les tokens
+    # TOK_L_COLON/TOK_W_COLON n'etaient JAMAIS emis par le lexer : forme
+    # legtime refusee (classe D10 cote lexer), corrigee dans
+    # parse_builtin_call. Effet execute : identite (valeurs internes 32 bits).
+    ("L: prefixe (XBIOS)", "D6", ["z = 100", 'PRINT "LOK=" ; XBIOS(25, 1, L:z)',
+                                  "END"], "LOK=", "OK"),
+    ("W: prefixe (BIOS)", "D6", ["w = 7", 'PRINT "WOK=" ; BIOS(0, W:w)',
+                                 "END"], "WOK=7", "OK"),
+    # Peripheriques GFA : CON:/STD:/VID: -> sortie courante, LST:/PRN: ->
+    # flux d'erreur ; AUX:/MID:/IKB: (serie) refusees faute de support.
+    ("OPEN CON: vers stdout", "D6", ['OPEN "O", #1, "CON:"',
+                                     'PRINT #1, "DEVC"', "CLOSE #1",
+                                     'PRINT "APRES"', "END"], "DEVC", "OK"),
+    ("OPEN LST: vers stderr", "D6", ['OPEN "O", #1, "LST:"',
+                                     'PRINT #1, "DEVL"', "CLOSE #1",
+                                     'PRINT "APRES"', "END"], "DEVL", "OK"),
+    ("OPEN VID: vers stdout", "D6", ['OPEN "O", #1, "VID:"',
+                                     'PRINT #1, "DEVV"', "CLOSE #1",
+                                     'PRINT "APRES"', "END"], "DEVV", "OK"),
+    ("CLOSE sur peripherique ne tue pas stdout", "D6",
+     ['OPEN "O", #1, "CON:"', 'PRINT #1, "X"', "CLOSE #1",
+      'PRINT "STDOUT-VIVANT"', "END"], "STDOUT-VIVANT", "OK"),
+    ("Rejet AUX: (serie non emulee)", "D6", ['OPEN "O", #1, "AUX:"',
+                                             'PRINT "NO-AUX"', "END"], None,
+     "MANquant"),
     # ---------------- C1 AES / C3 VDI ---------------------------------
     ("APPL_INIT", "C1", ['PRINT "AI="; APPL_INIT()', "END"], None, "STUB"),
     ("WIND_OPEN", "C1", ['PRINT "WO="; WIND_OPEN(7,1,1,1,1,1,1,1)', "END"], None,

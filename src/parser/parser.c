@@ -3442,6 +3442,33 @@ static ast_node *parse_builtin_call(gfa_parser *parser,
         gfa_lexer_next(parser->lexer);
         while (gfa_lexer_current_token(parser->lexer) != close_tok &&
                gfa_lexer_current_token(parser->lexer) != TOK_EOF) {
+            /* D6 : prefixes « L: » et « W: » sur les arguments d'appels
+               systeme. Manuel GFA-BASIC 3.5, node « L: » : « Enable the
+               passing of numerical expressions to Operating system
+               functions or to machine code routines. L: is a long …
+               Example: ~XBIOS(5,L:log_base%,L:phys_base%,-1) » ; node
+               BIOS : « prefixed with W: or L: to denote word or longword ».
+               Les tokens TOK_L_COLON/TOK_W_COLON etaient declares et cablés
+               dans parse_primary mais JAMAIS emis par le lexer : la forme
+               legtime du manuel etait refusee (classe D10, cote lexer).
+               La reconnaissance se fait ICI, en position d'argument, et non
+               dans le lexer : en debut d'enonce, « L: » reste une etiquette
+               nommee « L ». Effet a l'execution : les valeurs internes sont
+               sur 32 bits et les appels TOS emules ne derivent aucun
+               pointeur numerique — le prefixe traverse l'expression sans en
+               changer la valeur, conforme au cablage existant de
+               parse_primary. La coupure 16 bits des arguments NON prefixés,
+               reellement presente sur 68k, n'est pas modelee ici. */
+            if (gfa_lexer_current_token(parser->lexer) == TOK_IDENTIFIER) {
+                const char *nm = parser->lexer->current.value.ident_name;
+                if (nm != NULL && nm[1] == '\0' &&
+                    (nm[0] == 'L' || nm[0] == 'l' ||
+                     nm[0] == 'W' || nm[0] == 'w') &&
+                    gfa_lexer_peek_token(parser->lexer) == TOK_COLON) {
+                    gfa_lexer_next(parser->lexer);   /* L / W */
+                    gfa_lexer_next(parser->lexer);   /* :     */
+                }
+            }
             ast_add_arg(call, parse_expression(parser));
             if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA) {
                 gfa_lexer_next(parser->lexer);

@@ -181,6 +181,9 @@ typedef struct {
     char            gfa_mode;      /* mode GFA : 'I','O','A','R','U' */
     char            filename[256]; /* nom du fichier                */
     int             in_use;        /* drapeau d'utilisation          */
+    int             is_device;     /* 1 si flux std (peripherique GFA) :
+                                      ne JAMAIS fclose — sinon CLOSE #1
+                                      tuerait stdout du processus. */
 } os_channel_entry;
 
 static os_channel_entry g_channels[OS_MAX_CHANNELS];
@@ -405,6 +408,44 @@ int os_display_get_resolution(void)
 /* Gestion de fichiers                                                */
 /* ------------------------------------------------------------------ */
 
+/*
+ * os_device_stream - Flux std equivalent d'un peripherique GFA, ou NULL si
+ * le nom n'est pas un peripherique (ou n'est pas servi). Nom exact, majuscules
+ * ou minuscules : « CON: », « prn: »… Jamais un chemin contenant «: ».
+ * (D6 — voir l'appel dans os_file_open pour la carte complete et ses
+ * justifications.)
+ */
+static FILE *os_device_stream(const char *name, char gfa_mode)
+{
+    char dev[8];
+    int i;
+
+    if (name == NULL || gfa_mode == 'R' || gfa_mode == 'r') return NULL;
+
+    for (i = 0; i < 7 && name[i] != '\0'; i++) {
+        dev[i] = (char)toupper((unsigned char)name[i]);
+    }
+    if (i < 3 || i > 4 || name[i] != '\0' || dev[i - 1] != ':') return NULL;
+    dev[i] = '\0';
+
+    if (strcmp(dev, "CON:") == 0 || strcmp(dev, "STD:") == 0) {
+        return (gfa_mode == 'I') ? stdin : stdout;
+    }
+    if (strcmp(dev, "VID:") == 0) {
+        return (gfa_mode == 'I') ? stdin : stdout;
+    }
+    if (strcmp(dev, "LST:") == 0 || strcmp(dev, "PRN:") == 0) {
+        return (gfa_mode == 'I') ? NULL : stderr;
+    }
+    /* AUX:, MID:, IKB: : nom merite d'etre reconnu, mais le materiel
+       n'existe pas dans l'emulateur — NULL mene l'erreur 21, visible. */
+    if (strcmp(dev, "AUX:") == 0 || strcmp(dev, "MID:") == 0 ||
+        strcmp(dev, "IKB:") == 0) {
+        return NULL;
+    }
+    return NULL;
+}
+
 os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
 {
     const char *c_mode;
@@ -434,6 +475,43 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
         return NULL;
     }
 
+    /*
+     * D6 (PLAN.md) — peripheriques GFA du manuel GFA-BASIC 3.5, node OPEN :
+     * « the following can be used instead of filenames : CON: for the
+     * console, LST: or prn: for the printer, AUX: for the serial interface,
+     * MID: for midi, VID: for the console in transparent mode, IKB: for
+     * direct access to the keyboard controller, STD: ».
+     *
+     * « CON: » marchait par accident d'hote : sous Windows fopen("CON:")
+     * reussit NATIVEMENT, sous Linux il echouerait — la couche OS est le
+     * seul endroit ou la carte peripherique -> flux std peut etre pose de
+     * facon identique partout. Mappage :
+     *   CON: / STD:  console : stdin en lecture ('I'), stdout en ecriture
+     *   VID:         comme CON: (le mode « transparent » n'a pas d'equivalent
+     *                du temps que l'hote est une console texte)
+     *   LST: / PRN:  imprimante -> stderr : sortie hors-bande, visible, qui
+     *                n'ecrase aucun fichier du disque et ne melange pas les
+     *                donnees de la console
+     *   AUX: / MID: / IKB : materiel absent de l'emulateur — refuses PAR
+     *                erreur visible (21), jamais simules en succes muet.
+     * En mode Random ('R'), aucun peripherique n'est accepte (le random est
+     * un fichier a enregistrements).
+     */
+    fp = os_device_stream(name, gfa_mode);
+    if (fp != NULL) {
+        entry = &g_channels[channel];
+        entry->stdio_handle = fp;
+        entry->os_handle    = (os_file_handle)entry;
+        entry->channel      = channel;
+        entry->gfa_mode     = gfa_mode;
+        entry->in_use       = 1;
+        entry->is_device    = 1;
+        strncpy(entry->filename, name, sizeof(entry->filename) - 1);
+        entry->filename[sizeof(entry->filename) - 1] = '\0';
+        g_last_error = OS_ERR_NONE;
+        return (os_file_handle)entry;
+    }
+
     fp = fopen(name, c_mode);
     /*
      * GFA « OPEN "R", #n, nom$, len » doit pouvoir CREER le fichier.
@@ -460,6 +538,7 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
     entry->channel      = channel;
     entry->gfa_mode     = gfa_mode;
     entry->in_use       = 1;
+    entry->is_device    = 0;
 
     /* Copier le nom du fichier (securise) */
     strncpy(entry->filename, name, sizeof(entry->filename) - 1);
@@ -485,8 +564,15 @@ int os_file_close(os_file_handle handle)
         return -1;
     }
 
-    fclose(entry->stdio_handle);
+    /* Un peripherique est un flux std : on le libere, on ne le ferme pas
+       (fclose(stdout) detruirait la sortie du processus entier). */
+    if (entry->is_device) {
+        fflush(entry->stdio_handle);
+    } else {
+        fclose(entry->stdio_handle);
+    }
     entry->stdio_handle = NULL;
+    entry->is_device = 0;
     entry->in_use = 0;
     entry->filename[0] = '\0';
     entry->gfa_mode = 0;
@@ -560,6 +646,12 @@ os_int32 os_file_write(os_file_handle handle, const void *buffer, os_int32 size)
             g_last_error = OS_ERR_DISK_FULL;
         }
         return -1;
+    }
+    /* Un peripherique s'ecrit tout de suite : sans flush, l'ordre des
+       lignes melangerait PRINT #1,"CON:" et PRINT courant (l'un passe par
+       la libc bufferisee, l'autre par os_con_output). */
+    if (entry->is_device) {
+        fflush(entry->stdio_handle);
     }
 
     g_last_error = OS_ERR_NONE;
