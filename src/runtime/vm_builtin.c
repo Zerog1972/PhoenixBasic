@@ -19,6 +19,7 @@
 #include "runtime.h"
 #include "vm_internal.h"
 #include "vmem.h"
+#include "vdi_addrs.h"
 #include "token.h"
 #include "files.h"
 #include "events.h"
@@ -2110,7 +2111,7 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
 
                     /* --- Tableaux de controle VDI/AES (adresses vmem) --- */
                     case TOK_CONTRL:   /* = ADDRIN/ADDROUT (memes tokens) */
-                        gfa_value_push_long(rt, 0x1000);
+                        gfa_value_push_long(rt, VDI_ADDR_CONTRL);
                         break;
                     case TOK_INTIN:
                         gfa_value_push_long(rt, 0x1200);

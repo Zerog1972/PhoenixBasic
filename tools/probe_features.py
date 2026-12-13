@@ -425,6 +425,21 @@ PROBES = [
     ("PTSIN", "C3", ['PRINT "PI="; PTSIN(0)', "END"], None, "STUB"),
     ("CONTRL stmt", "C3", ["DIM ct(255)", "CONTRL ct(), 0", "END"], None,
      "MANquant"),
+    # Forme INDEXEE du manuel (node CONTRL : « With an index after this
+    # function, the appropriate parameter block is accessed directly.
+    # CONTRL(2)=x is the same as DPOKE CONTRL+4,x »). Desucre en
+    # DPEEK/DPOKE(base + 2*i) : les deux vues DOIVENT coïncider — la
+    # seconde sonde franchit les deux vues sur la MEME case (lecon D17).
+    ("CONTRL(i) ecrit et relu", "C3",
+     ["CONTRL(2) = 1234", 'PRINT "C2="; CONTRL(2)', "END"], "C2=1234",
+     "OK"),
+    ("CONTRL(i) == DPOKE CONTRL+4 (manuel)", "C3",
+     ["DPOKE CONTRL + 4, 777", 'PRINT "V="; CONTRL(2)',
+      "CONTRL(3) = 99", 'PRINT "W="; DPEEK(CONTRL + 6)', "END"],
+     "V=777", "OK"),
+    ("INTIN(i)/PTSIN(i) indexables", "C3",
+     ["INTIN(1) = 99", 'PRINT "I="; INTIN(1)',
+      "PTSIN(0) = 5", 'PRINT "P="; PTSIN(0)', "END"], "I=99", "OK"),
     # ---------------- Non regression basics ---------------------------
     ("bare call", "BASE", ["PROCEDURE somme(a, b)", "r = a + b", "RETURN",
                            "somme 3, 7", 'PRINT "BC="; r', "END"], "BC=10", "OK"),

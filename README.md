@@ -214,7 +214,9 @@ En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
 `BOUNDARY`, `ARECT`, `DRAW(q)` implémentés, avec `SETDRAW` rendu réel et la
 boussole turtle corrigée — voir PLAN.md « Sixième passe »), **Priorité C —
 décidée le 2026-12-13 : console + framebuffer ANSI** (AES et `ON MENU` clos
-par décision, les stubs sont le contrat ; reste `CONTRL`, `SHEL_*`/`MERGE`,
+par décision, les stubs sont le contrat ; accès indexé des tables
+VDI/AES fait (`CONTRL(i)=x` ≡ `DPOKE CONTRL+4,x`, lire le manuel node CONTRL) ;
+reste `SHEL_*`/`MERGE`,
 TOS étendu, et la référence-à-trouver du passage typé `W:`/`L:`), et **2
 défauts ouverts** (solde de D6 —
 périphériques série —, D22 — `CALL` parse et dit non, l'exécution 68k restant
@@ -276,7 +278,7 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | `WAVE` | **Fonctionnel depuis le 2026-12-13** (`WAVE canal, enveloppe, forme, periode, duree, freq`, cahier §8.18) — l'instruction était lexiquée mais sans handler de parse ; le cas du runtime était inatteignable (D12). `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument |
 | `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |
 | `PRINT USING "^^"` | **Fonctionnel depuis le 2026-12-13** : toute séquence de `^` active le format exposant, le nombre de chiffres d'exposant vaut `carets − 1` (`PRINT USING "###.##^^^"; 16` → `16.00E+00`). Voir PLAN.md **D15** |
-| AES / VDI | Hors périmètre par décision produit (console + ANSI) : `APPL_INIT`, `WIND_OPEN`, `FORM_ALERT`, `MENU_*`, `INTIN`, `PTSIN`, `WORK_OUT` sont des stubs à valeurs factices (le contrat). Seul écart réel : `CONTRL` n'est pas parsé en instruction (petit chantier, classe D12) |
+| AES / VDI | Décision produit console + ANSI : `APPL_INIT`, `WIND_OPEN`, `FORM_ALERT`, `MENU_*` sont des stubs à valeurs factices (le contrat). **Fait** : les tables `CONTRL/INTIN/INTOUT/PTSIN/PTSOUT/GINTIN/GINTOUT` sont accessibles par index, en lecture comme en écriture (`CONTRL(2)=x` ≡ `DPOKE CONTRL+4,x`, conforme au manuel) ; la forme `CONTRL ct(), 0` n'existe pas au manuel et rend une erreur de syntaxe |
 | `W:` / `L:` | **Préfixes de type d'appel système fonctionnels** depuis le 2026-12-13 : `XBIOS(25, 1, L:z)`, `BIOS(0, W:w)` passent (identité — les valeurs internes sont 32 bits ; la coupure 16 bits réelle des arguments non préfixés n'est pas modélisée). En revanche `W:`/`L:` sur un appel de `PROCEDURE` reste **sans effet de passage** : le manuel ne documente ce préfixe que pour les appels système et `CALL` |
 | `RESUME` nu | **Fonctionnel depuis le 2026-12-13** (D5) : rejoue l'**énoncé entier** ; une seconde faute au même énoncé est fatale (garde anti-récursion) au lieu de boucler. `RESUME` hors contexte d'erreur → erreur 92. `RESUME NEXT` fonctionnait déjà |
 | Périphériques | `OPEN "O", #1, "CON:"` (et `STD:`, `VID:` → sortie courante ; `LST:`, `PRN:` → flux d'erreur) fonctionne depuis le 2026-12-13 ; `CLOSE` ne ferme pas les flux standards. `AUX:`/`MID:`/`IKB:` (RS232/MIDI) refusés : non émulés |

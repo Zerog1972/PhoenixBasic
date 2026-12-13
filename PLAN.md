@@ -7,7 +7,7 @@
 >
 > Dernière vérification : **2026-12-13**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
 > Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **441 assertions C**
-> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **167 sondes**,
+> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **170 sondes**,
 > 0 écart doc/binaire), `make lint` (exit 0), et `make test-san` (exit 1 pour cause
 > de `libasan` absente — c'est son comportement documenté, jamais observé autrement).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
@@ -60,9 +60,17 @@
 > stubs aux valeurs factices deviennent le contrat documenté (sondé `STUB`),
 > et le gel qui bloquait l'écriture de toute ligne AES est levé **en sens
 > inverse** : aucune ligne de backend fenêtre ne sera écrite, volontairement.
-> Le reste de la Priorité C survit à la décision : énoncé `CONTRL` (classe
-> D12), `SHEL_*`/`MERGE`, TOS étendu, et le passage typé C7 dont le manuel ne
-> fournit aucune source.
+> Le reste de la Priorité C survit à la décision : `SHEL_*`/`MERGE`, TOS
+> étendu, et le passage typé C7 dont le manuel ne fournit aucune source.
+> L'accès indexé aux tables VDI/AES (`CONTRL(i)`, `INTIN(i)`…) réclamé par
+> l'audit est **fait le même jour** : le manuel n'en faisait pas un énoncé
+> mais une équivalence `DPEEK(base + 2*i)` — désucrage pur parser, zéro
+> opcode, et la parité aller‑retour avec `DPOKE CONTRL+4` est vérifiée par
+> sondes sur la MEME case (leçon D17). Correction payée en route :
+> **D25** — un `case` inséré au milieu d'une liste partagée de ~200
+> builtins y faisait tomber tout le monde par fall‑through ; la ligne
+> fautive (`DPOKE 4100,1234`) ne contenait même pas le mot-clé, et cette
+> méprise a coûté de longues investigations — cf. section Défauts connus.
 >
 > Compteur : **2 défauts ouverts** (solde de D6, D22). **D7′ est clos** le
 > même jour : forme manuelle `n, x(), y()`, bornes 27/28/29 et clause
@@ -95,7 +103,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
 | 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
-| 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. Reste : énoncé `CONTRL` (classe D12), `SHEL_*`/`MERGE`, TOS étendu, et la référence-à-trouver du passage typé C7 |
+| 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. C3 : **accès indexé des tables fait** (équivalence du manuel, D25 payée en route) — la forme `CONTRL ct(), 0` n'existe pas au manuel et reste `MANquant`. Reste : `SHEL_*`/`MERGE`, TOS étendu, et la référence-à-trouver du passage typé C7 |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
 > (GFA), tout indice hors bornes lève l'**erreur 16** en lecture comme en écriture,
@@ -556,6 +564,36 @@ Leçon : une sonde qui vérifie « ça s'exécute » ne dit rien de l'effet. Les
 défauts D23 vivaient derrière des sondes `OK` — c'est la forme **valeur**
 (`DRAW(0)=…`) qui les a tués, rendue possible par B-5 lui-même.
 
+### Septième passe du 2026-12-13 — tables VDI/AES indexées, payée en **D25**
+
+Le manuel ne fait pas de `CONTRL` un énoncé d'initialisation (forme
+`CONTRL ct(), 0` que l'audit 2026-10 croyait devoir exister) : node CONTRL,
+« With an index after this function, the appropriate parameter block is
+accessed directly. `CONTRL(2)=x is the same as DPOKE CONTRL+4,x` ». L'accès
+indexé est donc une **équivalence d'adresse**, pas un sous-système : lecture
+`CONTRL(i)` → `DPEEK(base + 2*i)`, écriture `CONTRL(i)=x` → `DPOKE(base +
+2*i, x)` — désucrage pur parser, **zéro opcode**, et la convention d'octets
+est par construction celle de `DPEEK`/`DPOKE` (le programme qui écrit par
+l'un lit par l'autre : deux sondes franchissent les deux vues sur la MEME
+case, leçon D17 appliquée avant d'écrire). Les sept tables sont couvertes
+(`CONTRL/INTIN/INTOUT/PTSIN/PTSOUT/GINTIN/GINTOUT`, adresses dans
+`src/runtime/vdi_addrs.h`, source unique partagée parser + VM). La forme
+`CONTRL ct(), 0` hors manuel reste `MANquant`, désormais avec un message
+plutôt qu'un no-op.
+
+| Constat | Leçon |
+|---------|-------|
+| **D25 — fall-through C** : le premier `case` des tables indexées a été posé au MILIEU de la liste partagée de ~200 builtins qui se terminait par un `return` unique. Tous les appels parenthésés (`PEEK(…)`, `DPEEK(…)`) tombaient dans le `if` des tables et lisaient `DPEEK(2*adresse)` | une ligne fautive (`DPOKE 4100,1234`) **sans le mot-clé** rendait `0` ; l'investigation a d'abord cherché un bogue `DPOKE`/vmem là où le code exécuté n'avait rien à voir avec CONTRL. Insérer un `case` dans une **chute sans fin** (liste de labels partageant un seul corps) déplace le point d'entrée de TOUS les labels qui précèdent. Le groupe doit être posé **derrière le `return` final** de la liste, jamais dans son cours |
+| Deuxième piège du même correctif : consommer le mot-clé avant de rappeler `parse_builtin_call`, qui le consomme lui-même — le second `next()` dévorait le jeton suivant | `parse_builtin_call` attend que le courant **soit** le mot-clé ; tout repli vers lui doit laisser le courant intact |
+| Troisième : le désucrage construisait `AST_DPEEK`, que seul `cg_statement` connaissait — en position **expression**, `cg_expression` rendait 0 | le chemin « même AST que l'appel explicite » (`AST_CALL` + `TOK_DPEEK`) est le seul qui traverse les deux moitiés du codegen sans rien y ajouter |
+
+Leçon de méthode, la plus chère de la journée : quand un symptôme apparaît
+sur une ligne qui **ne contient pas** le mot-clé touché par le correctif, la
+première hypothèse doit être que le correctif a déplacé du **contrôle de
+flux** (switch, chute, chaîne de `case`), pas qu'il a cassé la sémantique de
+la ligne. Trois reproductions successives sur des bancs d'essai différents
+n'auraient rien donné : le banc d'essai était juste.
+
 ### D8' en détail : `MAT` forme par forme
 
 Audit du 2026-10-20. Chaque ligne a été **exécutée** avec `DIM a(1,1)` / `DIM b(1,1)`
@@ -745,7 +783,7 @@ d'instruction `WAVE`) →
 |---|---------|-------------------|-------|
 | **C1** | **GEM AES** (~45 fonctions) | ⏸️ **clos par la décision produit** : stubs retournant des valeurs factices inoffensives (`APPL_INIT()`→1, `WIND_OPEN(7,…)`→7), sondés `STUB`. Les énoncés `WINDOW`/`CLEARW`/`TITLEW` existants dessinent dans le framebuffer ANSI — c'est le produit | Rien : l'arbre `OBJECT` et les événements GEM sont **hors périmètre** par décision, pas par dette |
 | **C2** | `ON MENU …` (6 variantes) | ⏸️ **clos par la même décision** (dépendait de C1) : parsé, sans effet — documenté comme tel | Rien |
-| **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ⏳ `INTIN/INTOUT/PTSIN/PTSOUT/WORK_OUT` retournent 0 (contrat de la décision). `CONTRL` reste inutilisable en position d'instruction (`tok=266`) — même classe de panne que D12 | Le backend `gfx` ANSI existe déjà ; **reste une chose** : câbler l'énoncé `CONTRL` (au minimum parsé + remplissage honeste du tableau, ou refus à l'erreur 9 comme `CALL`/D22) |
+| **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ✅ **accès indexé fait le 2026-12-13** : `CONTRL(i)`, `INTIN(i)`, `INTOUT(i)`, `PTSIN(i)`, `PTSOUT(i)`, `GINTIN(i)`, `GINTOUT(i)` en lecture ET en écriture, désucrés `DPEEK`/`DPOKE(base+2*i)` — équivalence exacte du node CONTRL, parité vérifiée à l'effet sur la même case (3 sondes). Les mots nus rendent l'adresse de table ; les blocs mémoire sont la vmem (`PEEK`/`DPOKE` y ont accès) | La forme `CONTRL ct(), 0` de l'audit **n'existe pas au manuel** : reste `MANquant` avec message d'erreur plutôt que no-op. `WORK_OUT` nu : adresse factice, hors indexation (le manuel ne l'indexe pas) |
 | **C4** | **MAT** | ✅ **clos le 2026-12-13** : les 14 formes du cahier §11.2 sont justes et sondées (`ADD`/`SUB`/`MUL`/`DET`/`RANG`/`NORM`/`INV`/`READ`/`BASE`/…), plus `XCPY` selon le manuel et le produit scalaire ; `ABS(matrice)`, forme hors cahier, est refusée explicitement | Rien |
 | **C5** | **Fichiers random** `FIELD`/`GET#`/`PUT#`/`LSET`/`RSET`/`RECORD` | ✅ **fait le 2026-10-23** : table de champs par canal, buffer à la taille de l'enregistrement, `LSET`/`RSET` justifiés, `RECORD #n,r`, numérotation 1-based | La forme `FIELD #n, num AT(pointeur)` du manuel (variables numériques dans l'enregistrement) reste hors périmètre |
 | **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ✅ **D14 corrigé le 2026-10-23** : les stubs dépilent `argc_call` — `SHEL_FIND` rend 1 avec ou sans argument. ⏳ `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT` retournent 0, `MERGE` est **no-op silencieux** | `SHEL_READ` (cmdline hôte), `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
@@ -758,10 +796,10 @@ d'instruction `WAVE`) →
 
 | Fichier | À faire | C |
 |---|---|---|
-| `src/runtime/vm_statement.c` | ✅ `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) faits | énoncé `CONTRL` (fenêtres AES/VDI : clos par décision 2026-12-13) |
+| `src/runtime/vm_statement.c` | ✅ `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) faits | fenêtres AES/VDI : clos par décision 2026-12-13 |
 | `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) ; `EOF` sur la position du pointeur (**D19**) ; `LOC` en octets (**D20**) | buffer champs random I/O (**D3**) — `BGET`/`BPUT` (**D1**) n'avait rien à corriger |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
-| `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**), préfixes `L:`/`W:` en argument d'appel système le 2026-12-13 (**D6**), `POLYLINE n,x(),y() OFFSET`, `CALL` parsé + refus erreur 9 (**D22**) le 2026-12-13 | `CONTRL`, `SHEL_*`, `MERGE` |
+| `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**), préfixes `L:`/`W:` en argument d'appel système le 2026-12-13 (**D6**), `POLYLINE n,x(),y() OFFSET`, `CALL` parsé + refus erreur 9 (**D22**), tables VDI/AES indexées `CONTRL(i)…` (désucrage DPEEK/DPOKE, **D25** payée en route) le 2026-12-13 | `SHEL_*`, `MERGE` |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | call frames typés (**si** une source GFA les définit) |
 | `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | SHEL_* / MERGE (fenêtres AES/VDI : clos par décision) |
 | `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |

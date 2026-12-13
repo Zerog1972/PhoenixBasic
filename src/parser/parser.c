@@ -11,6 +11,7 @@
 #include "keywords.h"
 #include "os_layer.h"
 #include "matrix.h"
+#include "vdi_addrs.h"
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
@@ -64,6 +65,92 @@ static ast_node *parse_simple_expr(gfa_parser *parser);
 static ast_node *parse_term(gfa_parser *parser);
 static ast_node *parse_factor(gfa_parser *parser);
 static ast_node *parse_primary(gfa_parser *parser);
+
+/* ------------------------------------------------------------------ */
+/* Tables de parametres VDI/AES indexables (manuel, nodes CONTRL,     */
+/* INTIN, INTOUT, PTSIN, PTSOUT, GINTIN, GINTOUT).                    */
+/*                                                                    */
+/* Le manuel definit ces noms comme l'ADRESSE de la table, avec acces */
+/* direct par index de MOT : « CONTRL(2)=x is the same as             */
+/* DPOKE CONTRL+4,x » (node CONTRL). Plutot qu'un opcode de plus, le  */
+/* desugaring applique L'EQUIVALENCE DU MANUEL : CONTRL(i) devient    */
+/* DPEEK(base + 2*i), CONTRL(i)=x devient DPOKE(base + 2*i, x).       */
+/* Merite decisif : la convention d'octets est necessairement celle   */
+/* de DPEEK/DPOKE — un acces vmem maison qui divergerait ferait lire  */
+/* ailleurs que ce que le DPOKE du meme programme a ecrit.            */
+/* ------------------------------------------------------------------ */
+
+/* Adresse de la table pour un token indexable, 0 sinon. */
+static long vdi_table_base(gfa_token_type tok)
+{
+    switch (tok) {
+        case TOK_CONTRL:  return VDI_ADDR_CONTRL;
+        case TOK_INTIN:   return VDI_ADDR_INTIN;
+        case TOK_INTOUT:  return VDI_ADDR_INTOUT;
+        case TOK_PTSIN:   return VDI_ADDR_PTSIN;
+        case TOK_PTSOUT:  return VDI_ADDR_PTSOUT;
+        case TOK_GINTIN:  return VDI_ADDR_GINTIN;
+        case TOK_GINTOUT: return VDI_ADDR_GINTOUT;
+        default:          return 0L;
+    }
+}
+
+/* Le courant est « ( » : consomme « ( expression ) » et rend le noeud
+ * d'adresse (base + 2*index), ou NULL si la forme n'est pas celle-la. */
+static ast_node *parse_vdi_index_addr(gfa_parser *parser,
+                                      gfa_token_type tok)
+{
+    ast_node *idx, *base, *two, *mul, *addr;
+
+    if (gfa_lexer_current_token(parser->lexer) != TOK_LPAREN)
+        return NULL;
+    gfa_lexer_next(parser->lexer);   /* « ( » */
+    idx = parse_expression(parser);
+    if (gfa_lexer_current_token(parser->lexer) == TOK_RPAREN)
+        gfa_lexer_next(parser->lexer);
+    if (idx == NULL) return NULL;
+
+    base = ast_create_int(AST_ASSIGN, vdi_table_base(tok));
+    two  = ast_create_int(AST_ASSIGN, 2L);
+    mul  = ast_create(AST_ASSIGN);
+    mul->value.int_val = (long)TOK_STAR;
+    ast_add_child(mul, two);
+    ast_add_child(mul, idx);
+    addr = ast_create(AST_ASSIGN);
+    addr->value.int_val = (long)TOK_PLUS;
+    ast_add_child(addr, base);
+    ast_add_child(addr, mul);
+    return addr;
+}
+
+/* Lecture : « CONTRL(i) » en expression -> DPEEK(base + 2*i).
+ * Entree : le courant EST encore le mot-cle (peek prealable du
+ * demandeur portant sur « ( »). La sortie ne rend JAMAIS la main a
+ * parse_builtin_call avec un courant avance : ce contrat est la cause
+ * exacte du defaut qui a fait echouer la premiere tentative (le mot-cle
+ * consomme a tort faisait devorer au rappel le separateur « , » d'un
+ * « DPOKE 4100,1234 » voisin (contrat de parse_builtin_call : le
+ * courant doit ETRE le mot-cle ; il le consomme lui-meme). */
+static ast_node *parse_vdi_index_read(gfa_parser *parser,
+                                      gfa_token_type tok)
+{
+    ast_node *addr, *node;
+    gfa_lexer_next(parser->lexer);   /* le mot-cle » ; « ( » courant    */
+    addr = parse_vdi_index_addr(parser, tok);
+    if (addr == NULL) return NULL;
+    /* Noeud identique a l'appel explicite « DPEEK(addr) » (AST_CALL +
+       fonction_tok), construit tel que le fait parse_builtin_call :
+       codegen cg_call -> OP_CALL_BUILTIN -> case TOK_DPEEK du VM.
+       (Un AST_DPEEK direct ne vivait que dans cg_statement : en
+       position expression, cg_expression ne le connaissait pas et le
+       désucrage rendait 0 sans message.) */
+    node = ast_create(AST_CALL);
+    node->value.int_val = (long)TOK_DPEEK;
+    node->has_ident = 0;
+    node->has_str = 0;
+    ast_add_arg(node, addr);
+    return node;
+}
 
 /* ------------------------------------------------------------------ */
 /* Initialisation                                                     */
@@ -1166,6 +1253,39 @@ static ast_node *parse_statement(gfa_parser *parser)
         case TOK_CLEAR:
             gfa_lexer_next(parser->lexer);
             return ast_create(AST_CLEAR);
+        case TOK_CONTRL: case TOK_INTIN: case TOK_INTOUT:
+        case TOK_PTSIN: case TOK_PTSOUT:
+        case TOK_GINTIN: case TOK_GINTOUT:
+            /* « CONTRL(i)=x » — équivalence du manuel (node CONTRL) :
+               « CONTRL(2)=x is the same as DPOKE CONTRL+4,x », donc
+               DPOKE(base + 2*i, x). Écrire dans ces tables était
+               jusque-là impossible : le mot-clé n'ouvrait qu'une
+               expression et « CONTRL(2)=5 » rejetait le programme
+               entier. Ici chaque case a son propre return : pas de
+               fall-through possible (leçon D25, voir parse_primary). */
+            {
+                ast_node *addr;
+                ast_node *node, *val;
+                gfa_lexer_next(parser->lexer);   /* le mot-clé */
+                addr = parse_vdi_index_addr(parser, tok);
+                if (addr == NULL) {
+                    PARSER_ERROR(parser,
+                        "Expected (index) after VDI/AES table name");
+                    gfa_lexer_next(parser->lexer);
+                    return NULL;
+                }
+                if (gfa_lexer_current_token(parser->lexer) != TOK_EQ) {
+                    PARSER_ERROR(parser, "Expected '=' after table index");
+                    gfa_lexer_next(parser->lexer);
+                    return NULL;
+                }
+                gfa_lexer_next(parser->lexer);
+                val = parse_expression(parser);
+                node = ast_create(AST_DPOKE);
+                ast_add_child(node, addr);
+                ast_add_child(node, val);
+                return node;
+            }
         case TOK_CALL:
             /* D22 : « CALL addr([x,y,...,L:x]) » (manuel, node CALL) —
                appel de code machine 68k. L'hote n'a pas de coeur 68k :
@@ -3867,9 +3987,6 @@ static ast_node *parse_primary(gfa_parser *parser)
         case TOK_RANDOM:
         case TOK_PAUSE: case TOK_DELAY:
         case TOK_CRSCOL: case TOK_CRSLIN:
-        case TOK_CONTRL: case TOK_INTIN: case TOK_INTOUT:
-        case TOK_PTSIN: case TOK_PTSOUT:
-        case TOK_GINTIN: case TOK_GINTOUT: case TOK_WORK_OUT:
         case TOK_APPL_INIT: case TOK_APPL_EXIT: case TOK_APPL_FIND:
         case TOK_FORM_ALERT: case TOK_MENU_BAR: case TOK_WIND_OPEN:
         case TOK_WIND_CLOSE: case TOK_EVNT_KEYBD:
@@ -3899,6 +4016,27 @@ static ast_node *parse_primary(gfa_parser *parser)
         case TOK_RSRC_SADDR: case TOK_RSRC_OBFIX:
         case TOK_RCALL: case TOK_RC_COPY: case TOK_RC_INTERSECT:
         case TOK_GRAF_DRAGBOX:
+            return parse_builtin_call(parser, tok);
+
+        /* ---------------------------------------------------------- */
+        /* Tables de parametres VDI/AES indexables (manuel, nodes     */
+        /* CONTRL/INTIN/INTOUT/PTSIN/PTSOUT/GINTIN/GINTOUT). Groupe    */
+        /* SEPARE, apres le return final de la liste precedente :      */
+        /* place au MILIEU de cette liste, chaque builtin precedent    */
+        /* (PEEK, DPEEK…) tombait dans notre « if » par fall-through    */
+        /* ordinaire du C — c'est le defaut D25, qui faisait lire       */
+        /* DPEEK(2*adresse) a tout le monde.                            */
+        /* ---------------------------------------------------------- */
+        case TOK_CONTRL: case TOK_INTIN: case TOK_INTOUT:
+        case TOK_PTSIN: case TOK_PTSOUT:
+        case TOK_GINTIN: case TOK_GINTOUT:
+            /* « CONTRL(i) » -> DPEEK(base + 2*i) (equivalence du
+               manuel). Le mot-cle n'est PAS consomme ici : le repli
+               parse_builtin_call l'attend courant. */
+            if (gfa_lexer_peek_token(parser->lexer) == TOK_LPAREN) {
+                ast_node *indexed = parse_vdi_index_read(parser, tok);
+                if (indexed != NULL) return indexed;
+            }
             return parse_builtin_call(parser, tok);
 
         default:

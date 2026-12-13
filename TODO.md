@@ -70,7 +70,7 @@
 4. ~~**Décision produit AES**~~ : **tranchée le 2026-12-13 — console +
    framebuffer ANSI.** C1 (AES) et C2 (`ON MENU`) clos par décision : les
    stubs à valeurs factices sont le contrat documenté. Reste de la Priorité C :
-   énoncé `CONTRL` (classe D12), `SHEL_*`/`MERGE`, TOS étendu, et trouver une
+   `SHEL_*`/`MERGE`, TOS étendu, et trouver une
    source GFA au passage typé `W:`/`L:` avant d'écrire quoi que ce soit.
 
 Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
@@ -82,7 +82,7 @@ D8′, D21, D7′ (forme manuelle + `OFFSET`), la Priorité B et une partie de D
 le 2026-12-13) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **167** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **170** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (549 tokens) bloque en
