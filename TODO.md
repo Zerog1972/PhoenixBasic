@@ -77,7 +77,7 @@ ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde 
 D8′, D21 et une partie de D6 le 2026-12-13) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **164** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **165** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (548 tokens) bloque en
