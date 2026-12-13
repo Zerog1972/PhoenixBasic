@@ -63,3 +63,6 @@ Desktop.ini
 # --- Derives / captures d'ecran de developpement ------------
 PhoenixBasic/
 *.log
+
+# --- Repertoire de travail de tools/matrix_instructions.py ----
+.audit/
