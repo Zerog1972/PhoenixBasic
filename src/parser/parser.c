@@ -690,6 +690,16 @@ static ast_node *parse_statement(gfa_parser *parser)
                     gfa_lexer_next(parser->lexer);
                     ast_add_arg(node, parse_matrix_name(parser));  /* y() */
                 }
+                /* Clause OFFSET x_off,y_off du manuel — ajoute e deux
+                   tableaux (le manuel ne la montre que sur cette forme). */
+                if (node->arg_count == 3 &&
+                    gfa_lexer_current_token(parser->lexer) == TOK_OFFSET) {
+                    gfa_lexer_next(parser->lexer);
+                    ast_add_arg(node, parse_expression(parser)); /* x_off */
+                    if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA)
+                        gfa_lexer_next(parser->lexer);
+                    ast_add_arg(node, parse_expression(parser)); /* y_off */
+                }
                 return node;
             }
         case TOK_PLOT:

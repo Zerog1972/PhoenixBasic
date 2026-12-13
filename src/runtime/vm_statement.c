@@ -1836,23 +1836,38 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 gfa_variable *xv, *yv;
                 gfa_value *vy, *vx;
                 static int pts2[256];
+                int off_x = 0, off_y = 0, has_off;
+                gfa_value *voy = NULL, *vox = NULL;
                 if (rt->sp < 3) break;
-                v1 = gfa_value_pop(rt);                 /* n (sommet)  */
-                vx = gfa_value_pop(rt);                 /* x$ (pousse  */
-                vy = gfa_value_pop(rt);                 /*   en 2e)    */
-                n = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
                 mode = 0;
                 if (inst->has_operand2) mode = inst->operand2.index2;
+                has_off = (mode & 4) != 0;
+                mode &= 3;
+                if (has_off) {
+                    if (rt->sp < 5) break;
+                    voy = gfa_value_pop(rt);              /* y_off */
+                    vox = gfa_value_pop(rt);              /* x_off */
+                    off_y = (int)gfa_value_to_long(voy);
+                    off_x = (int)gfa_value_to_long(vox);
+                }
+                v1 = gfa_value_pop(rt);                 /* n */
+                vx = gfa_value_pop(rt);                 /* x$ */
+                vy = gfa_value_pop(rt);                 /* y$ */
+                n = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
                 if (n < 1) {
                     if (v1) os_mem_free(v1);
                     if (vx) os_mem_free(vx);
                     if (vy) os_mem_free(vy);
+                    if (vox) os_mem_free(vox);
+                    if (voy) os_mem_free(voy);
                     break;
                 }
                 if (n > 128) {
                     if (v1) os_mem_free(v1);
                     if (vx) os_mem_free(vx);
                     if (vy) os_mem_free(vy);
+                    if (vox) os_mem_free(vox);
+                    if (voy) os_mem_free(voy);
                     if (runtime_error(rt, GFA_ERR_TOO_MANY_POINTS,
                                       NULL) != 0) return VM_RET0;
                     return -1;
@@ -1868,6 +1883,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     if (v1) os_mem_free(v1);
                     if (vx) os_mem_free(vx);
                     if (vy) os_mem_free(vy);
+                    if (vox) os_mem_free(vox);
+                    if (voy) os_mem_free(voy);
                     if (runtime_error(rt, GFA_ERR_ARRAY_NOT_DIMENSIONED,
                                       NULL) != 0) return VM_RET0;
                     return -1;
@@ -1877,6 +1894,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     if (v1) os_mem_free(v1);
                     if (vx) os_mem_free(vx);
                     if (vy) os_mem_free(vy);
+                    if (vox) os_mem_free(vox);
+                    if (voy) os_mem_free(voy);
                     if (runtime_error(rt, GFA_ERR_ARRAY_ONE_DIMENSION,
                                       NULL) != 0) return VM_RET0;
                     return -1;
@@ -1886,6 +1905,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     if (v1) os_mem_free(v1);
                     if (vx) os_mem_free(vx);
                     if (vy) os_mem_free(vy);
+                    if (vox) os_mem_free(vox);
+                    if (voy) os_mem_free(voy);
                     if (runtime_error(rt, GFA_ERR_POINTS_TOO_LARGE,
                                       NULL) != 0) return VM_RET0;
                     return -1;
@@ -1893,8 +1914,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 xd = (double *)xv->value.arr.data;
                 yd = (double *)yv->value.arr.data;
                 for (i2 = 0; i2 < n; i2++) {
-                    pts2[i2 * 2]     = (int)xd[i2];
-                    pts2[i2 * 2 + 1] = (int)yd[i2];
+                    pts2[i2 * 2]     = (int)xd[i2] + off_x;
+                    pts2[i2 * 2 + 1] = (int)yd[i2] + off_y;
                 }
                 if (mode == 1) {
                     gfx_polygon(n, pts2, 1);
@@ -1910,6 +1931,8 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 if (v1) os_mem_free(v1);
                 if (vx) os_mem_free(vx);
                 if (vy) os_mem_free(vy);
+                if (vox) os_mem_free(vox);
+                if (voy) os_mem_free(voy);
             }
             break;
 

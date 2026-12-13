@@ -1038,8 +1038,16 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                         cg_emit_str(ctx, OP_PUSH_STRING, a2->value.ident);
                         cg_emit_str(ctx, OP_PUSH_STRING, a1->value.ident);
                         cg_expression(ctx, a0);  /* n */
+                        if (node->arg_count >= 5) {
+                            cg_expression(ctx, a3);   /* x_off */
+                            cg_expression(ctx, a4);   /* y_off */
+                        }
                         idx = cg_emit(ctx, OP_POLY_GFX2);
-                        cg_set_poly_mode(ctx, idx, (os_int32)(mode - 20));
+                        /* bit 2 = clause OFFSET presente (le mode utile
+                           est dans les bits 0..1) */
+                        cg_set_poly_mode(ctx, idx,
+                            (os_int32)(mode - 20) +
+                            (node->arg_count >= 5 ? 4 : 0));
                         break;
                     }
                     cg_expression(ctx, a0);  /* n */
