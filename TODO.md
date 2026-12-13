@@ -85,9 +85,10 @@
    TOS étendu, et trouver une
    source GFA au passage typé `W:`/`L:` avant d'écrire quoi que ce soit.
 
-Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
-`PROCEDURE` —, D22 — exécution 68k de `CALL`, hors périmètre — ; **D1
-retiré : double fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
+Les défauts **ouverts** (solde de D6 — `MID:`/`IKB:` sans matériel et
+passage typé de `PROCEDURE` sans source GFA ; `AUX:` est fait le 2026-12-13,
+adossé au fichier `aux.emu` avec aller‑retour sondé —, D22 — exécution 68k
+de `CALL`, hors périmètre — ; **D1 retiré : double fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
 D14, D16, D17, D18, D19, D20, puis D2 et D3 le 2026-10-23, les quatre premiers
 ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde de
 D8′, D21, D7′ (forme manuelle + `OFFSET`), la Priorité B et une partie de D6

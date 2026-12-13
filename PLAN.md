@@ -104,7 +104,7 @@
 
 ```
 mingw32-make test-all      →  exit 0   (451 assertions C exécutées + 36 programmes .bas)
-python tools/probe_features.py → exit 0   (171 sondes, 0 écart doc/binaire)
+python tools/probe_features.py → exit 0   (173 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (549 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -154,7 +154,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-12-14 : 171 sondes, 171 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-12-14 : 173 sondes, 173 cohérentes, 0 écart → exit 0**, et `make lint`
 (549 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -435,7 +435,7 @@ D12, D15 et le défaut latent D21 ont été corrigés le 2026-12-13** — voir
 
 | ID | Symptôme | Reproduction | Cause / piste | Impact |
 |----|----------|--------------|---------------|--------|
-| **D6** (solde) | `AUX:`/`MID:`/`IKB:` (série RS232/MIDI) refusés à l'ouverture ; `W:`/`L:` sur un appel de `PROCEDURE` n'a aucun effet de passage (`W:incw(x)` laisse `x = 5`) ; la coupure 16 bits réelle des arguments **non préfixés** d'appels système n'est pas modélisée | sondes `Rejet AUX:`, C7 | RS232/MIDI non émulés ; sémantique C7 non confirmée par le manuel (le `L:`/`W:` documenté ne vaut que pour les appels système et `CALL`) | **Faible** depuis 2026-12-13 : la forme du manuel — `L:`/`W:` en argument de `XBIOS`/`BIOS`/`GEMDOS` et périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` — fonctionne (groupe de sondes D6) |
+| **D6** (solde) | `MID:`/`IKB:` refusés à l’ouverture (`AUX:` est **fait** le 2026-12-13 : adossé au fichier `aux.emu`, aller‑retour sondé) ; `W:`/`L:` sur un appel de `PROCEDURE` n’a aucun effet de passage (`W:incw(x)` laisse `x = 5`) ; la coupure 16 bits réelle des arguments **non préfixés** d’appels système n’est pas modélisée | sondes `AUX: aller-retour`, `Rejet MID:`, `Rejet IKB:`, C7 | MIDI et clavier matériel sans équivalent hôte ; sémantique C7 non confirmée par le manuel (le `L:`/`W:` documenté ne vaut que pour les appels système et `CALL`) | **Très faible** : la carte périphériques du manuel est complète — `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` (flux std) et `AUX:` (fichier) — sauf le matériel pur |
 
 | **D22** (solde) | Exécution réelle de `CALL addr` (code machine 68k, manuel node « CALL ») impossible sur l'hôte | sondes `CALL refuse a l'execution (D22)` (RUNTIME 9) et `CALL: ON ERROR rattrape l'erreur 9 (D22)` (PARTIEL) | L'hôte n'a pas de cœur 68k et ne l'émulera pas ici. Depuis 2026-12-13 : **l'énoncé parse** (parenthésé ou non, arguments évalués, préfixes `L:`/`W:` acceptés) puis **dit non** — erreur 9, rattrapable par `ON ERROR`. Ce qui restait : le rejet en parse faisait tomber le programme ENTIER, sans sortie ni rattrapage | **Faible** et assumé : l'appel de 68k n'a de sens que couplé à un cœur CPU, hors périmètre |
 
@@ -869,7 +869,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **171 sondes** au 2026-12-14 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **173 sondes** au 2026-12-14 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **549 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |

@@ -181,6 +181,11 @@ typedef struct {
     char            gfa_mode;      /* mode GFA : 'I','O','A','R','U' */
     char            filename[256]; /* nom du fichier                */
     int             in_use;        /* drapeau d'utilisation          */
+    int             is_ext_file;   /* 1 si le peripherique est adosse a un
+                                    * VRAI fichier hote (AUX: -> aux.emu) :
+                                    * il faut le fclose, pas seulement le
+                                    * fflush. Distinct de is_device (flux
+                                    * std qu'on ne ferme JAMAIS). */
     int             is_device;     /* 1 si flux std (peripherique GFA) :
                                       ne JAMAIS fclose — sinon CLOSE #1
                                       tuerait stdout du processus. */
@@ -437,13 +442,34 @@ static FILE *os_device_stream(const char *name, char gfa_mode)
     if (strcmp(dev, "LST:") == 0 || strcmp(dev, "PRN:") == 0) {
         return (gfa_mode == 'I') ? NULL : stderr;
     }
-    /* AUX:, MID:, IKB: : nom merite d'etre reconnu, mais le materiel
-       n'existe pas dans l'emulateur — NULL mene l'erreur 21, visible. */
-    if (strcmp(dev, "AUX:") == 0 || strcmp(dev, "MID:") == 0 ||
-        strcmp(dev, "IKB:") == 0) {
+    /* AUX: — interface serie (manuel : « AUX: for the serial
+       interface »). Le port serie de l'hote n'a rien d'un 68000 :
+       l'emulation retenue est le FICHIER `aux.emu` dans le repertoire
+       courant, aller-retour deterministe et testable (sonde D6). Ce
+       n'est pas un flux std : il se ferme reellement (is_ext_file).
+       MID: / IKB: : MIDI et clavier materiel — pas d'equivalent, ni
+       fichier ni std ; NULL mene l'erreur 21, visible, jamais un
+       succes muet. */
+    if (strcmp(dev, "AUX:") == 0) {
+        const char *m = (gfa_mode == 'I' || gfa_mode == 'i') ? "rb"
+                      : (gfa_mode == 'A' || gfa_mode == 'a') ? "ab"
+                      : "wb";
+        return fopen("aux.emu", m);
+    }
+    if (strcmp(dev, "MID:") == 0 || strcmp(dev, "IKB:") == 0) {
         return NULL;
     }
     return NULL;
+}
+
+/* Le peripherique ouvert est-il un VRAI fichier hote (a fermer) plutôt
+   qu'un flux std (a ne jamais fermer) ? */
+static int os_device_is_ext_file(const char *name)
+{
+    return (name != NULL && name[0] != ' ' &&
+            (name[0] == 'a' || name[0] == 'A') &&
+            (name[1] == 'u' || name[1] == 'U') &&
+            (name[2] == 'x' || name[2] == 'X') && name[3] == ':');
 }
 
 os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
@@ -492,8 +518,11 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
      *   LST: / PRN:  imprimante -> stderr : sortie hors-bande, visible, qui
      *                n'ecrase aucun fichier du disque et ne melange pas les
      *                donnees de la console
-     *   AUX: / MID: / IKB : materiel absent de l'emulateur — refuses PAR
-     *                erreur visible (21), jamais simules en succes muet.
+     *   AUX:         interface serie -> FICHIER `aux.emu` du repertoire
+     *                courant (emulation dterministe, aller-retour verifie
+     *                par la sonde D6) — cf. os_device_stream
+     *   MID: / IKB:  materiel absent de l'emulateur — refuses PAR erreur
+     *                visible (21), jamais simules en succes muet.
      * En mode Random ('R'), aucun peripherique n'est accepte (le random est
      * un fichier a enregistrements).
      */
@@ -506,6 +535,7 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
         entry->gfa_mode     = gfa_mode;
         entry->in_use       = 1;
         entry->is_device    = 1;
+        entry->is_ext_file  = os_device_is_ext_file(name);
         strncpy(entry->filename, name, sizeof(entry->filename) - 1);
         entry->filename[sizeof(entry->filename) - 1] = '\0';
         g_last_error = OS_ERR_NONE;
@@ -539,6 +569,7 @@ os_file_handle os_file_open(const char *name, char gfa_mode, int channel)
     entry->gfa_mode     = gfa_mode;
     entry->in_use       = 1;
     entry->is_device    = 0;
+    entry->is_ext_file  = 0;
 
     /* Copier le nom du fichier (securise) */
     strncpy(entry->filename, name, sizeof(entry->filename) - 1);
@@ -566,13 +597,17 @@ int os_file_close(os_file_handle handle)
 
     /* Un peripherique est un flux std : on le libere, on ne le ferme pas
        (fclose(stdout) detruirait la sortie du processus entier). */
-    if (entry->is_device) {
+    if (entry->is_device && !entry->is_ext_file) {
         fflush(entry->stdio_handle);
     } else {
+        /* peripherique adosse a un vrai fichier (AUX:) ou fichier
+         * ordinaire : le fclose est reel — sinon le fichier resterait
+         * ouvert et le rouvrir en lecture echouerait sous Windows. */
         fclose(entry->stdio_handle);
     }
     entry->stdio_handle = NULL;
     entry->is_device = 0;
+    entry->is_ext_file = 0;
     entry->in_use = 0;
     entry->filename[0] = '\0';
     entry->gfa_mode = 0;

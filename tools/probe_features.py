@@ -411,8 +411,21 @@ PROBES = [
     ("CLOSE sur peripherique ne tue pas stdout", "D6",
      ['OPEN "O", #1, "CON:"', 'PRINT #1, "X"', "CLOSE #1",
       'PRINT "STDOUT-VIVANT"', "END"], "STDOUT-VIVANT", "OK"),
-    ("Rejet AUX: (serie non emulee)", "D6", ['OPEN "O", #1, "AUX:"',
-                                             'PRINT "NO-AUX"', "END"], None,
+    # AUX: = interface serie ; l'emulation retenue est le fichier
+    # `aux.emu` du repertoire courant : aller-retour complet, verifie a
+    # l'ecriture PUIS a la relecture (lecon D17 : la sonde franchit les
+    # deux vues sur la MEME donnee). MID:/IKB: restent refuses (erreur
+    # 21, sondes dediees plus bas).
+    ("AUX: aller-retour (serie -> fichier)", "D6",
+     ['OPEN "O", #1, "AUX:"', 'PRINT #1, "S" & CHR$(69) & "R"', "CLOSE #1",
+      'OPEN "I", #1, "AUX:"', 'LINE INPUT #1, a$', "CLOSE #1",
+      'PRINT "AUX=[";a$;"]"', "KILL \"aux.emu\"", "END"],
+     "AUX=[SER]", "OK"),
+    ("Rejet MID: (midi non emule)", "D6", ['OPEN "O", #1, "MID:"',
+                                           'PRINT "NO-MID"', "END"], None,
+     "MANquant"),
+    ("Rejet IKB: (clavier materiel)", "D6", ['OPEN "O", #1, "IKB:"',
+                                             'PRINT "NO-IKB"', "END"], None,
      "MANquant"),
     # D22 : l'hote n'a pas de coeur 68k — CALL est donc PARSE (forme du
     # manuel avec prefixes L:/W:) puis refuse a l'execution par l'erreur 9,
