@@ -1081,6 +1081,15 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_expression(ctx, a2);
                     cg_emit(ctx, OP_GETBIT_GFX);
                     break;
+                case 31:  /* CALL addr(args) — D22 : arguments evalues, refus au VM */
+                {
+                    int ai;
+                    for (ai = 0; ai < node->arg_count; ai++)
+                        if (node->args[ai] != NULL)
+                            cg_expression(ctx, node->args[ai]);
+                    cg_emit_int(ctx, OP_CALL_MCODE, (os_int32)node->arg_count);
+                    break;
+                }
                 case 30:  /* BOUNDARY n (B-4) */
                     cg_expression(ctx, a0);
                     cg_emit(ctx, OP_BOUNDARY_GFX);

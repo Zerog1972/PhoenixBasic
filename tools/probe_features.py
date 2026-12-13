@@ -398,12 +398,22 @@ PROBES = [
     ("Rejet AUX: (serie non emulee)", "D6", ['OPEN "O", #1, "AUX:"',
                                              'PRINT "NO-AUX"', "END"], None,
      "MANquant"),
-    # D22 : l'instruction CALL (code machine) est absente du parser — le mot
-    # est lexique mais aucun handler d'enonce. Sonde ouverte MANquant, la
-    # forme sera basculee avec l'implementation (vm emulerait un CALL vers
-    # la vmem : voir manuel node « CALL »).
-    ("CALL instruction (D22)", "D6", ["q5 = 5", "CALL q5", 'PRINT "CALLOK"',
-                                      "END"], None, "MANquant"),
+    # D22 : l'hote n'a pas de coeur 68k — CALL est donc PARSE (forme du
+    # manuel avec prefixes L:/W:) puis refuse a l'execution par l'erreur 9,
+    # rattrapable par ON ERROR. Deux faces verifiees : le programme tourne
+    # jusqu'a l'appel (CALLOK n'est pas imprime, la sortie d'avant si), et
+    # le refus porte le numero 9.
+    ("CALL refuse a l'execution (D22)", "D6", ["q5 = 5", "CALL q5",
+                                               'PRINT "CALLOK"', "END"],
+     None, "MANquant"),
+    # PARTIEL et non MANquant : ce que la sonde verifie — le refus dit,
+    # numerote (9) et rattrapable par ON ERROR — est reellement implemente.
+    # MANquant aurait exige un status != OK et se serait donc ecarte de
+    # lui-meme ; CALL lui-meme reste non execute (pas de coeur 68k), la
+    # limite est dans le nom de la sonde et dans PLAN.md (ligne D22).
+    ("CALL: ON ERROR rattrape l'erreur 9 (D22)", "D6",
+     ["ON ERROR GOTO h", "CALL 1000(1, 2)", 'PRINT "PASSE-LA"', "STOP",
+      "h:", 'PRINT "ERR="; ERR', "END"], "ERR=9", "PARTIEL"),
     # ---------------- C1 AES / C3 VDI ---------------------------------
     ("APPL_INIT", "C1", ['PRINT "AI="; APPL_INIT()', "END"], None, "STUB"),
     ("WIND_OPEN", "C1", ['PRINT "WO="; WIND_OPEN(7,1,1,1,1,1,1,1)', "END"], None,

@@ -340,6 +340,10 @@ typedef enum {
                                perimetre des formes remplies, manuel)        */
     OP_POLY_GFX2    = 212,  /* D7' : pile [y$][x$][n], mode dans operand2 —
                                forme du manuel « POLYLINE n, x(), y() »      */
+    OP_CALL_MCODE   = 213,  /* D22 : CALL addr(args) — args depiles, puis
+                               erreur 9 (not implemented) : l'hote n'a pas
+                               de coeur 68k. L'enonce est parse et dit non,
+               au lieu de faire echouer le parse du programme entier.   */
 
     OP_COUNT
 } gfa_opcode;

@@ -1166,6 +1166,57 @@ static ast_node *parse_statement(gfa_parser *parser)
         case TOK_CLEAR:
             gfa_lexer_next(parser->lexer);
             return ast_create(AST_CLEAR);
+        case TOK_CALL:
+            /* D22 : « CALL addr([x,y,...,L:x]) » (manuel, node CALL) —
+               appel de code machine 68k. L'hote n'a pas de coeur 68k :
+               l'enonce est desormaise PARSÉ (les arguments sont évalues,
+               les préfixes L:/W: du manuel acceptés) puis refuse a
+               l'execution par l'erreur 91 « not implemented », au lieu de
+               faire échouer le parse du programme ENTIER : un programme
+               qui ne rencontre CALL qu'en fin de course peut au moins
+               produire sa sortie jusqu'a l'appel, et ON ERROR peut
+               rattraper le refus. C'est la difference entre « muetlement
+               inexistant » et « dit non ». */
+            {
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_GFX_STMT);
+                node->value.int_val = (long)31;
+                if (gfa_lexer_current_token(parser->lexer) == TOK_LPAREN)
+                    gfa_lexer_next(parser->lexer);
+                /* Fin d'argumentaire : « ) », fin de ligne OU fin de
+                   source. Sans TOK_EOL, la forme sans parenthèses
+                   « CALL 1000 » partait parser_expression sur le jeton
+                   de ligne : « Unexpected token in expression », et le
+                   programme entier etait rejete — exactement le defaut
+                   que cette correction venait faire disparaitre. */
+                while (gfa_lexer_current_token(parser->lexer) != TOK_RPAREN &&
+                       gfa_lexer_current_token(parser->lexer) != TOK_EOL &&
+                       gfa_lexer_current_token(parser->lexer) != TOK_EOF) {
+                    /* Prefixed L:/W: du manuel : « CALL addr(L:x) » —
+                       identique a la reconnaissance en argument d'appel
+                       systeme (D6). */
+                    if (gfa_lexer_current_token(parser->lexer) ==
+                            TOK_IDENTIFIER) {
+                        const char *nm =
+                            parser->lexer->current.value.ident_name;
+                        if (nm != NULL && nm[1] == '\0' &&
+                            (nm[0] == 'L' || nm[0] == 'l' ||
+                             nm[0] == 'W' || nm[0] == 'w') &&
+                            gfa_lexer_peek_token(parser->lexer) ==
+                            TOK_COLON) {
+                            gfa_lexer_next(parser->lexer);
+                            gfa_lexer_next(parser->lexer);
+                        }
+                    }
+                    ast_add_arg(node, parse_expression(parser));
+                    if (gfa_lexer_current_token(parser->lexer) == TOK_COMMA)
+                        gfa_lexer_next(parser->lexer);
+                }
+                if (gfa_lexer_current_token(parser->lexer) == TOK_RPAREN)
+                    gfa_lexer_next(parser->lexer);
+                return node;
+            }
         case TOK_PROCEDURE: return parse_procedure(parser);
         case TOK_PROC:      return parse_procedure(parser);
         case TOK_FUNCTION:  return parse_function(parser);

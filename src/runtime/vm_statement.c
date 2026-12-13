@@ -1955,6 +1955,23 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             }
             break;
 
+        case OP_CALL_MCODE:
+            /* D22 : les arguments sont deja evalues (effets de bord
+               conserves) et depiles ici ; l'hote n'emule pas le 68k, la
+               reponse honeste est l'erreur 9 — rattrapable par ON ERROR —
+               et non un silence ou un plantage du parse. */
+            {
+                int argc = inst->operand.int_val;
+                int ci;
+                for (ci = 0; ci < argc && rt->sp > 0; ci++) {
+                    v1 = gfa_value_pop(rt);
+                    if (v1) os_mem_free(v1);
+                }
+            }
+            if (runtime_error(rt, GFA_ERR_NOT_IMPLEMENTED,
+                              "CALL (code machine)") != 0) return VM_RET0;
+            return -1;
+
         case OP_BOUNDARY_GFX:
             /* B-4 : pile [n] — active (n != 0) ou desactive (n == 0) le
                perimetre des formes remplies. Le manuel n'offre aucune
