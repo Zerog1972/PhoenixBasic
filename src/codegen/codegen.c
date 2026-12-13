@@ -928,8 +928,14 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                 } else cg_emit(ctx, OP_POP);
                 (void)idn;
             } else {
-                for (i = 0; i < node->arg_count; i++)
+                for (i = 0; i < node->arg_count; i++) {
                     cg_expression(ctx, node->args[i]);
+                    /* SETDRAW est defini a 3 arguments par le manuel ;
+                       le parser accepte la ligne complete : au-dela de 3,
+                       l'argument est evalue (effets de bord conserves)
+                       puis jete, pour que la pile revienne a son niveau. */
+                    if (sub == 7 && i >= 3) cg_emit(ctx, OP_POP);
+                }
                 cg_emit_int(ctx, OP_WINDOW_STMT, (os_int32)sub);
             }
         }
@@ -1050,6 +1056,13 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_expression(ctx, a3);
                     cg_expression(ctx, a2);
                     cg_emit(ctx, OP_GETBIT_GFX);
+                    break;
+                case 28:  /* ARECT x1,y1,x2,y2 : rectangle absolu (B-3) */
+                    cg_expression(ctx, a0);
+                    cg_expression(ctx, a1);
+                    cg_expression(ctx, a2);
+                    cg_expression(ctx, a3);
+                    cg_emit(ctx, OP_BOX_GFX);
                     break;
                 case 26:  /* PUT x,y,var$[,mode] */
                     if (a2 != NULL && a2->has_ident && a2->value.ident)
@@ -1247,6 +1260,13 @@ static void cg_expression(codegen_ctx *ctx, ast_node *node)
     case AST_CALL:
     case AST_FN_CALL:
         cg_call(ctx, node);
+        break;
+
+    case AST_DRAW_QUERY:
+        /* B-5 : DRAW(n) en expression — meme opcode d'interrogation que la
+           forme « enonce », mais le resultat reste au sommet de la pile. */
+        if (node->body) cg_expression(ctx, node->body);
+        cg_emit(ctx, OP_DRAW_QUERY);
         break;
 
     case AST_DIM_QUESTION:

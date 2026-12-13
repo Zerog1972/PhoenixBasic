@@ -2015,8 +2015,24 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     gfa_value_push_long(rt, 0);  /* h */
                     gfa_value_push_long(rt, 0);  /* y */
                     gfa_value_push_long(rt, 0);  /* x */
+                } else if (sub == 7) {
+                    /* SETDRAW x,y,w : le manuel definit l'abreviation de
+                       DRAW "MA",x,y,"TT",w — l'etat tortue (rt->turtle_*)
+                       etait jusque-la jete sans effet, alors que DRAW(n)
+                       le rapporte (OP_DRAW_QUERY). Pile : [x][y][w]. */
+                    if (rt->sp >= 3) {
+                        gfa_value *vw = gfa_value_pop(rt);
+                        gfa_value *vy = gfa_value_pop(rt);
+                        gfa_value *vx = gfa_value_pop(rt);
+                        rt->turtle_x = (int)gfa_value_to_long(vx);
+                        rt->turtle_y = (int)gfa_value_to_long(vy);
+                        rt->turtle_angle = (int)gfa_value_to_long(vw);
+                        if (vx) os_mem_free(vx);
+                        if (vy) os_mem_free(vy);
+                        if (vw) os_mem_free(vw);
+                    }
                 } else {
-                    /* TOPW / WINDTAB / SETDRAW / SHOWM / HIDEM */
+                    /* TOPW / WINDTAB / SHOWM / HIDEM */
                     while (rt->sp > 0) gfa_value_discard(rt, 1);
                 }
             }

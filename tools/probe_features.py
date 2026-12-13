@@ -48,20 +48,58 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 PROBES = [
     # ---------------- Priorite B : graphismes restants ----------------
     ("BITBLT", "B", ["BITBLT 0,0,10,10 TO 20,20", "END"], None, "MANquant"),
-    ("VSETCOLOR", "B", ["VSETCOLOR 1, 4158", "END"], None, "MANquant"),
-    ("ARECT", "B", ["ARECT 5,5,20,20", "END"], None, "MANquant"),
+    # Basculees OK le 2026-12-13 : VSETCOLOR alias de SETCOLOR (B-2),
+    # ARECT rectangle absolu (B-3), DRAW(q) interrogation de l'etat
+    # tortue (B-5 — l'opcode de requete existait, le chemin « expression »
+    # manquait) et SETDRAW qui posait l'etat sans effet (implémente au
+    # passage : abbreviation de DRAW "MA",x,y,"TT",w selon le manuel).
+    ("VSETCOLOR", "B", ["VSETCOLOR 1, 4158", 'PRINT "VC-OK"', "END"],
+     "VC-OK", "OK"),
+    ("ARECT", "B", ["ARECT 5,5,20,20", 'PRINT "AR-OK"', "END"],
+     "AR-OK", "OK"),
     ("BOUNDARY", "B", ["BOUNDARY 0,0,50,50", "END"], None, "MANquant"),
-    ("DRAW(q)", "B", ["PRINT DRAW(0)", "END"], None, "MANquant"),
+    ("DRAW(q) rend la position", "B", ["SETDRAW 30, 20, 90",
+                                       'PRINT "DQ="; DRAW(0); ","; DRAW(1)',
+                                       "END"], "DQ=30,20", "OK"),
+    ("DRAW(2) rend l'angle", "B", ["SETDRAW 1, 2, 45",
+                                   'PRINT "DA="; DRAW(2)', "END"],
+     "DA=45", "OK"),
+    # D23 : boussole du manuel (node DRAW) : 0 = haut, 90 = droite, sens
+    # horaire. L'emulateur suivait la convention mathematique (0 = est,
+    # antihoraire) : « TT 90 FD 10 » montait au lieu d'aller a droite.
+    ("Tortue : TT 90 = droite (D23)", "D23", ["SETDRAW 10, 10, 90",
+                                              'DRAW "FD 10"',
+                                              'PRINT "C="; DRAW(0); ","; DRAW(1)',
+                                              "END"], "C=20,10", "OK"),
+    ("Tortue : RT puis LT (D23)", "D23", ["SETDRAW 0, 0, 0",
+                                          'DRAW "RT 90 FD 7"',
+                                          'PRINT "R="; DRAW(0); ","; DRAW(1)',
+                                          'DRAW "LT 90"',
+                                          'PRINT "A="; DRAW(2)', "END"],
+     "R=7,0", "OK"),
+    ("Tortue : LT 10 depuis 0 = 350 (D23)", "D23", ["SETDRAW 0, 0, 0",
+                                                    'DRAW "LT 10"',
+                                                    'PRINT "W="; DRAW(2)',
+                                                    "END"], "W=350", "OK"),
     # ---------------- Priorite B : deja fait (non regression) ---------
     ("PLOT", "B-ok", ["PLOT 10,10", "END"], None, "OK"),
     ("POINT/PTST", "B-ok", ["PRINT POINT(10,10)", "END"], None, "OK"),
-    ("DRAW tortue", "B-ok", ['DRAW "UR10"', "END"], None, "OK"),
+    # « UR10 » n'existe pas dans la grammaire turtle du manuel (FD BK SX SY
+    # LT RT TT MA DA MR DR) : la sonde prouvait l'execution, pas la grammaire.
+    # Remplacee par une sequence legitime.
+    ("DRAW tortue", "B-ok", ['DRAW "PU FD 5"', 'PRINT "TUR-OK"', "END"],
+     "TUR-OK", "OK"),
     ("ALINE(4)", "B-ok", ["ALINE 1,1,40,40", "END"], None, "OK"),
     ("HLINE", "B-ok", ["HLINE 10,50,30", "END"], None, "OK"),
     ("RBOX(4)", "B-ok", ["RBOX 2,2,10,10", "END"], None, "OK"),
     ("PRBOX(4)", "B-ok", ["PRBOX 1,1,8,8", "END"], None, "OK"),
     ("PELLIPSE(6)", "B-ok", ["PELLIPSE 5,5,20,15,2,2", "END"], None, "OK"),
-    ("SETDRAW", "B-ok", ["SETDRAW 1,1,255,3", "END"], None, "OK"),
+    # SETDRAW : forme du manuel (3 arguments, abreviation de
+    # DRAW "MA",x,y,"TT",w) et effet VERIFIE — l'ancienne sonde ne testait
+    # que « cela s'execute », alors que l'instruction jetait ses arguments.
+    ("SETDRAW", "B-ok", ["SETDRAW 7, 9, 45",
+                         'PRINT "SD="; DRAW(0); ","; DRAW(1); ","; DRAW(2)',
+                         "END"], "SD=7,9,45", "OK"),
     ("FILL", "B-ok", ["BOX 0,0,30,30", "FILL 5,5,1", "END"], None, "OK"),
     ("CLIP", "B-ok", ["CLIP 1,1,40,40", "END"], None, "OK"),
     ("ACLIP(4)", "B-ok", ["DIM c(3)", "ACLIP 1,1,40,40", "END"], None, "OK"),

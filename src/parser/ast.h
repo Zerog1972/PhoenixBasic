@@ -152,6 +152,7 @@ typedef enum {
     AST_INSERT_ELEM,    /* INSERT x(i), val                       */
     AST_DELETE_ELEM,    /* DELETE x(i)                            */
     AST_DRAW,           /* DRAW "prog" (turtle) ou DRAW(n)        */
+    AST_DRAW_QUERY,     /* DRAW(n) en expression : 0=X, 1=Y, 2=angle (B-5) */
     AST_WINDOW,         /* CLEARW/TITLEW/INFOW/TOPW/GETSIZE/MWOUT */
     AST_GFX_STMT,       /* HLINE/PELLIPSE/POLYLINE/ATEXT/…        */
 

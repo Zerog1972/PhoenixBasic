@@ -580,7 +580,7 @@ static ast_node *parse_statement(gfa_parser *parser)
         /* Modes GFX_STMT : 10=aline 11=hline 12=rbox 13=pellipse       */
         /*   14=plot 15=fill 16=texte 17=achr 18=setcolor 19=mode       */
         /*   20=polyligne 21=polygone 22=bezier 23=polymark 24=clip     */
-        /*   25=getbit 26=putbit                                        */
+        /*   25=getbit 26=putbit 27=window 28=arect                     */
         /* Les arguments sont stockes dans args[] (ordre source).       */
         /* ============================================================ */
         case TOK_ALINE:
@@ -589,6 +589,18 @@ static ast_node *parse_statement(gfa_parser *parser)
                 gfa_lexer_next(parser->lexer);
                 node = ast_create(AST_GFX_STMT);
                 node->value.int_val = (long)10;
+                parse_gfx_args(parser, node, 4);
+                return node;
+            }
+        case TOK_ARECT:
+            /* B-3 : ARECT x1,y1,x2,y2 — rectangle en coordonnees
+               absolues, homologue de BOX (relatif). Mode 28 (27 est
+               deja pris par WINDOW). */
+            {
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_GFX_STMT);
+                node->value.int_val = (long)28;
                 parse_gfx_args(parser, node, 4);
                 return node;
             }
@@ -684,6 +696,10 @@ static ast_node *parse_statement(gfa_parser *parser)
                 return node;
             }
         case TOK_SETCOLOR:
+        /* B-2 : VSETCOLOR est l'homonyme systeme de SETCOLOR (manuel,
+           nodes « SETCOLOR » et « VSETCOLOR » : meme registre de palette,
+           XBIOS 7 pour l'un et l'autre). Un seul chemin, comme DEC vs PC. */
+        case TOK_VSETCOLOR:
             {
                 ast_node *node;
                 gfa_lexer_next(parser->lexer);
@@ -3488,6 +3504,25 @@ static ast_node *parse_primary(gfa_parser *parser)
     tok = gfa_lexer_current_token(parser->lexer);
 
     switch (tok) {
+        case TOK_DRAW:
+            /* B-5 : DRAW(i) en expression — manuel GFA-BASIC 3.5, node
+               DRAW, forme « DRAW(i) » ; ST NEWS (GFA 3.0) : DRAW(0) et
+               DRAW(1) rendent X et Y du curseur tortue. Le runtime
+               connaissait deja l'interrogation (OP_DRAW_QUERY, rendu
+               pousse) : seul le chemin « expression » manquait, le mot
+               n'etait reconnu qu'en tete d'enonce. */
+            {
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_DRAW_QUERY);
+                if (gfa_lexer_current_token(parser->lexer) == TOK_LPAREN) {
+                    gfa_lexer_next(parser->lexer);
+                    node->body = parse_expression(parser);
+                    if (gfa_lexer_current_token(parser->lexer) == TOK_RPAREN)
+                        gfa_lexer_next(parser->lexer);
+                }
+                return node;
+            }
         case TOK_INTEGER:
             {
                 ast_node *node;

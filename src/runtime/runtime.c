@@ -110,6 +110,18 @@ gfa_runtime *gfa_runtime_init(void)
     rt->screen_mode   = 0;
     rt->screen_width  = 320;
     rt->screen_height = 200;
+    /* Curseur tortue : l'initialisation « au centre » etait faite a la
+       premiere utilisation, declenchee par un etat ENTIEREMENT nul
+       (x==0 && y==0 && angle==0 && ...). Un SETDRAW legitime au coin
+       haut-gauche (0,0,0) rearmait donc ce declenchement et expedait la
+       tortue au centre avec angle 90 : DRAW(0)/DRAW(1) rapportaient
+       160,100 au lieu de 0,0. L'initialisation est desormaise faite ici,
+       une seule fois ; gfa_turtle_exec ne touche plus a la position. */
+    rt->turtle_x      = rt->screen_width  / 2;
+    rt->turtle_y      = rt->screen_height / 2;
+    rt->turtle_angle  = 0;
+    rt->turtle_pen_down = 0;
+    rt->turtle_color  = 1;
     rt->current_color = 1;
     rt->fill_color    = 1;
     rt->fill_style    = 1;
@@ -1485,17 +1497,6 @@ void gfa_turtle_exec(gfa_runtime *rt, const char *prog)
 
     if (rt == NULL || prog == NULL) return;
 
-    /* Initialisation du turtle au centre de l'ecran (a la premiere
-       utilisation). */
-    if (rt->turtle_x == 0 && rt->turtle_y == 0 &&
-        rt->turtle_angle == 0 && rt->turtle_pen_down == 0 &&
-        rt->turtle_color == 0) {
-        rt->turtle_x = rt->screen_width / 2;
-        rt->turtle_y = rt->screen_height / 2;
-        rt->turtle_angle = 90;
-        rt->turtle_color = rt->current_color;
-    }
-
     p = prog;
     while (*p != '\0') {
         char cmd[5];
@@ -1516,6 +1517,13 @@ void gfa_turtle_exec(gfa_runtime *rt, const char *prog)
                 if (ci < 4) cmd[ci] = c;
                 ci++;
             }
+            /* Le mot doit etre termine JUSTE apres lui : cmd[5] est
+               declare a chaque iteration et seul cmd[4] etait ecrit,
+               si bien que pour « FD » la comparaison cmd[2] == '\0'
+               consultait un octet non initialise de la pile : les
+               commandes a 2 lettres ne partaient que selon le hasard
+               du tas. cmd[4] = '\0' garde la borne haute (mots > 4). */
+            cmd[ci < 4 ? ci : 4] = '\0';
             cmd[4] = '\0';
         }
 
@@ -1536,27 +1544,44 @@ void gfa_turtle_exec(gfa_runtime *rt, const char *prog)
         if (cmd[0] == '\0') break;
 
         if (cmd[0] == 'F' && cmd[1] == 'D' && cmd[2] == '\0') {
+            /* D23 : l'angle tortue suit la boussole du manuel (node
+               DRAW) : 0 = haut, 90 = droite, sens horaire. Vecteur : (sin,
+               -cos) en coordonnees ecran (y vers le bas). L'ancienne
+               formule (cos, -sin) etait la convention mathematique
+               (0 = est, antihoraire) : « TT 90 FD 10 » montait au lieu
+               d'aller a droite, sans le moindre message. */
             double a = (rt->turtle_angle * 3.141592653) / 180.0;
-            double nx = rt->turtle_x + n * sx * cos(a);
-            double ny = rt->turtle_y - n * sy * sin(a);
+            double nx = rt->turtle_x + n * sx * sin(a);
+            double ny = rt->turtle_y - n * sy * cos(a);
+            /* Le cast (int) tronque : cos(90°) = 6,1e-17 ferait passer
+               y = 20 a 19.9999… Arrondi au plus pres, borne a borne. */
+            nx = nx >= 0 ? floor(nx + 0.5) : ceil(nx - 0.5);
+            ny = ny >= 0 ? floor(ny + 0.5) : ceil(ny - 0.5);
             if (rt->turtle_pen_down)
                 gfx_turtle_line(rt->turtle_x, rt->turtle_y,
                                 (int)nx, (int)ny, rt->turtle_color);
             rt->turtle_x = (int)nx;
             rt->turtle_y = (int)ny;
         } else if (cmd[0] == 'B' && cmd[1] == 'K' && cmd[2] == '\0') {
+            /* D23 : BK =FD a l'oppose (boussole du manuel). */
             double a = (rt->turtle_angle * 3.141592653) / 180.0;
-            double nx = rt->turtle_x - n * sx * cos(a);
-            double ny = rt->turtle_y + n * sy * sin(a);
+            double nx = rt->turtle_x - n * sx * sin(a);
+            double ny = rt->turtle_y + n * sy * cos(a);
+            nx = nx >= 0 ? floor(nx + 0.5) : ceil(nx - 0.5);
+            ny = ny >= 0 ? floor(ny + 0.5) : ceil(ny - 0.5);
             if (rt->turtle_pen_down)
                 gfx_turtle_line(rt->turtle_x, rt->turtle_y,
                                 (int)nx, (int)ny, rt->turtle_color);
             rt->turtle_x = (int)nx;
             rt->turtle_y = (int)ny;
         } else if (cmd[0] == 'L' && cmd[1] == 'T' && cmd[2] == '\0') {
-            rt->turtle_angle += (int)n;
+            /* D23 : boussole horaire — tourner a gauche DIMINUE l'angle
+               (0 haut -> LT 90 = 270 = gauche). Normalisation 0..359. */
+            rt->turtle_angle =
+                ((rt->turtle_angle - (int)n) % 360 + 360) % 360;
         } else if (cmd[0] == 'R' && cmd[1] == 'T' && cmd[2] == '\0') {
-            rt->turtle_angle -= (int)n;
+            rt->turtle_angle =
+                ((rt->turtle_angle + (int)n) % 360 + 360) % 360;
         } else if (cmd[0] == 'T' && cmd[1] == 'T' && cmd[2] == '\0') {
             rt->turtle_angle = (int)n;
         } else if (cmd[0] == 'M' && cmd[1] == 'A' && cmd[2] == '\0') {
