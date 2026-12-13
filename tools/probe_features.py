@@ -143,6 +143,13 @@ PROBES = [
      ["s = 1", "POLYLINE 2, s", 'PRINT "PAS VU"', "END"], None, "DOIT-ECHOUER"),
     ("POLYLINE pts sur pile", "D7",
      ["POLYLINE 2, 10,10,20,20", 'PRINT "OK"', "END"], None, "MANquant"),
+    # D7' : la forme du manuel est « POLYLINE n, x(), y() » (DEUX tableaux
+    # a une dimension), pas un seul tableau de paires. Verifiee par l'effet
+    # : deux points alignes a (10,10)-(20,10) laissent un pixel en (15,10).
+    ("POLYLINE n,x(),y() (manuel)", "D7", ["DIM x(2)", "DIM y(2)",
+        "x(0) = 10", "x(1) = 20", "y(0) = 10", "y(1) = 10",
+        "POLYLINE 2, x(), y()", 'PRINT "P="; POINT(15,10)', "END"],
+     "P=1", "OK"),
     ("SETCOLOR(2)", "B-ok", ["SETCOLOR 1, 4158", "END"], None, "OK"),
     ("MODE", "B-ok", ["MODE 2", "END"], None, "OK"),
     ("HARDCOPY", "B-ok", ['HARDCOPY', 'PRINT "HC"', "END"], "HC", "PARTIEL"),

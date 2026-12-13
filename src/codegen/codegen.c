@@ -1026,7 +1026,22 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_emit(ctx, OP_MODE_GFX);
                     break;
                 case 20: case 21: case 22: case 23:
-                    /* POLYLINE/POLYFILL/CURVE/POLYMARK n, pts&() */
+                    /* POLYLINE/POLYFILL/CURVE/POLYMARK n, pts&()
+                       ou — forme du manuel — n, x(), y() (D7'). */
+                    if (node->arg_count >= 3 &&
+                        a1 != NULL && a1->has_ident && a1->value.ident &&
+                        a2 != NULL && a2->has_ident && a2->value.ident) {
+                        /* Les noms voyagent en chaines : la pile ne sait
+                           pas charrier deux pointeurs, et l'union
+                           d'operandes n'a qu'un slot (lecon D7). Le VM
+                           resout les noms a l'execution, comme MAT. */
+                        cg_emit_str(ctx, OP_PUSH_STRING, a2->value.ident);
+                        cg_emit_str(ctx, OP_PUSH_STRING, a1->value.ident);
+                        cg_expression(ctx, a0);  /* n */
+                        idx = cg_emit(ctx, OP_POLY_GFX2);
+                        cg_set_poly_mode(ctx, idx, (os_int32)(mode - 20));
+                        break;
+                    }
                     cg_expression(ctx, a0);  /* n */
                     if (a1 != NULL && a1->has_ident && a1->value.ident) {
                         gfa_variable *av = cg_resolve_var(ctx,

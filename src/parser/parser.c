@@ -677,6 +677,19 @@ static ast_node *parse_statement(gfa_parser *parser)
                     gfa_lexer_next(parser->lexer);
                     ast_add_arg(node, parse_matrix_name(parser));  /* pts */
                 }
+                /* D7' : la forme du manuel (node POLYLINE) est
+                   « POLYLINE n, x(), y() » — DEUX tableaux à une
+                   dimension, x puis y — et non un seul tableau de paires
+                   comme celle que l'emulateur avait cable. Le troisieme
+                   argument bascule la generation sur OP_POLY_GFX2 ; la
+                   forme mon Tableau reste acceptee (extension deja tenue
+                   par tests/test_poly.bas). La clause OFFSET du manuel
+                   n'est pas reprise (sondee MANquant). */
+                if (node->arg_count == 2 &&
+                    gfa_lexer_current_token(parser->lexer) == TOK_COMMA) {
+                    gfa_lexer_next(parser->lexer);
+                    ast_add_arg(node, parse_matrix_name(parser));  /* y() */
+                }
                 return node;
             }
         case TOK_PLOT:

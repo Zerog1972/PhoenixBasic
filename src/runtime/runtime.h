@@ -338,6 +338,8 @@ typedef enum {
                                bloc de l'ecran (capture puis restitution)    */
     OP_BOUNDARY_GFX = 211,  /* B-4 : pile [n] — BOUNDARY n (vd_fperimeter,
                                perimetre des formes remplies, manuel)        */
+    OP_POLY_GFX2    = 212,  /* D7' : pile [y$][x$][n], mode dans operand2 —
+                               forme du manuel « POLYLINE n, x(), y() »      */
 
     OP_COUNT
 } gfa_opcode;

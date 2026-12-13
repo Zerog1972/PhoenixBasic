@@ -1822,6 +1822,97 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             }
             break;
 
+        case OP_POLY_GFX2:
+            /* D7' : forme du manuel, « POLYLINE n, x(), y() » — deux
+               tableaux a une dimension, x puis y, lus en parallle.
+               Pile [y$][x$][n], mode dans operand2.index2. Les noms sont
+               resus a l'execution (m mecanisme que les MAT) : la pile
+               ne charrie pas de pointeurs et l'union d'operandes n'a
+               qu'un slot. Bornes : chaque tableau doit contenir n points,
+               faute de quoi erreur 29 — lire au-dela etait le defaut D8. */
+            {
+                int n, i2, mode;
+                double *xd, *yd;
+                gfa_variable *xv, *yv;
+                gfa_value *vy, *vx;
+                static int pts2[256];
+                if (rt->sp < 3) break;
+                v1 = gfa_value_pop(rt);                 /* n (sommet)  */
+                vx = gfa_value_pop(rt);                 /* x$ (pousse  */
+                vy = gfa_value_pop(rt);                 /*   en 2e)    */
+                n = (v1 != NULL) ? (int)gfa_value_to_long(v1) : 0;
+                mode = 0;
+                if (inst->has_operand2) mode = inst->operand2.index2;
+                if (n < 1) {
+                    if (v1) os_mem_free(v1);
+                    if (vx) os_mem_free(vx);
+                    if (vy) os_mem_free(vy);
+                    break;
+                }
+                if (n > 128) {
+                    if (v1) os_mem_free(v1);
+                    if (vx) os_mem_free(vx);
+                    if (vy) os_mem_free(vy);
+                    if (runtime_error(rt, GFA_ERR_TOO_MANY_POINTS,
+                                      NULL) != 0) return VM_RET0;
+                    return -1;
+                }
+                xv = (vx && vx->type == GFA_VAL_STRING && vx->data.s)
+                         ? gfa_var_lookup(rt->globals, vx->data.s) : NULL;
+                yv = (vy && vy->type == GFA_VAL_STRING && vy->data.s)
+                         ? gfa_var_lookup(rt->globals, vy->data.s) : NULL;
+                if (xv == NULL || xv->type != GFA_VAR_ARRAY ||
+                    xv->value.arr.data == NULL ||
+                    yv == NULL || yv->type != GFA_VAR_ARRAY ||
+                    yv->value.arr.data == NULL) {
+                    if (v1) os_mem_free(v1);
+                    if (vx) os_mem_free(vx);
+                    if (vy) os_mem_free(vy);
+                    if (runtime_error(rt, GFA_ERR_ARRAY_NOT_DIMENSIONED,
+                                      NULL) != 0) return VM_RET0;
+                    return -1;
+                }
+                if (xv->value.arr.num_dims != 1 ||
+                    yv->value.arr.num_dims != 1) {
+                    if (v1) os_mem_free(v1);
+                    if (vx) os_mem_free(vx);
+                    if (vy) os_mem_free(vy);
+                    if (runtime_error(rt, GFA_ERR_ARRAY_ONE_DIMENSION,
+                                      NULL) != 0) return VM_RET0;
+                    return -1;
+                }
+                if (n > (int)xv->value.arr.total_elements ||
+                    n > (int)yv->value.arr.total_elements) {
+                    if (v1) os_mem_free(v1);
+                    if (vx) os_mem_free(vx);
+                    if (vy) os_mem_free(vy);
+                    if (runtime_error(rt, GFA_ERR_POINTS_TOO_LARGE,
+                                      NULL) != 0) return VM_RET0;
+                    return -1;
+                }
+                xd = (double *)xv->value.arr.data;
+                yd = (double *)yv->value.arr.data;
+                for (i2 = 0; i2 < n; i2++) {
+                    pts2[i2 * 2]     = (int)xd[i2];
+                    pts2[i2 * 2 + 1] = (int)yd[i2];
+                }
+                if (mode == 1) {
+                    gfx_polygon(n, pts2, 1);
+                } else if (mode == 2) {
+                    gfx_bezier(n, pts2);
+                } else if (mode == 3) {
+                    for (i2 = 0; i2 < n; i2++)
+                        gfx_plot(pts2[i2 * 2], pts2[i2 * 2 + 1]);
+                } else {
+                    gfx_polyline(n, pts2);
+                }
+                gfx_update();
+                if (v1) os_mem_free(v1);
+                if (vx) os_mem_free(vx);
+                if (vy) os_mem_free(vy);
+            }
+            break;
+
         case OP_FILL_GFX:
             /* Stack: [limite][y][x] */
             if (rt->sp >= 3) {
