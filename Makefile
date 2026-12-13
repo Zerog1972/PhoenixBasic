@@ -202,6 +202,7 @@ test-bas: $(APP)
 # libasan/libubsan (c'est le cas de MinGW-w64 nu, verifie par -print-file-name),
 # elle rend 1 avec la commande d'installation.
 SAN_FLAGS  = -g -O1 -fno-omit-frame-pointer -fsanitize=address,undefined              -fno-sanitize-recover=all
+
 SANBUILDDIR = $(BUILDDIR)/san
 SANOBJS     = $(patsubst src/%.c,$(SANBUILDDIR)/%.o,$(SRCS))
 SAN_APP     = $(SANBUILDDIR)/gfabasic$(EXE)
@@ -211,7 +212,27 @@ UBSAN_LIB := $(shell $(CC) -print-file-name=libubsan.a 2>/dev/null)
 ifneq ($(ASAN_LIB),libasan.a)
 ifneq ($(UBSAN_LIB),libubsan.a)
   HAVE_SAN = 1
+  SAN_CC = $(CC)
 endif
+endif
+# $(CC) est nu : repli sur clang, dont le runtime ASan/UBSan est fourni en
+# DLL (Windows). Detection ACTIVE — compiler un tick, car -print-file-name
+# ment sur certains clang (il rend le nom sans que la lib existe).
+ifeq ($(HAVE_SAN),)
+SAN_CC := $(shell clang -g -O1 -fsanitize=address,undefined -shared-libsan src/utils/os_layer.c -Isrc/utils -c -o $(BUILDDIR)/san_probe.o 2>/dev/null && echo clang)
+ifeq ($(SAN_CC),clang)
+  SAN_RT_DIR := $(shell clang -print-runtime-dir 2>/dev/null)
+  HAVE_SAN = 1
+  SAN_RT = -shared-libsan
+endif
+endif
+
+# Drapeaux des objets sanitizeurs : clang n'accepte pas -ansi -pedantic-errors
+# (le code est en C89 strict, gnu89 suffit) et lie le runtime en DLL partagee.
+ifeq ($(SAN_CC),clang)
+SAN_CFLAGS = $(filter-out -ansi -pedantic-errors,$(CFLAGS)) -std=gnu89 $(SAN_RT)
+else
+SAN_CFLAGS = $(CFLAGS)
 endif
 
 $(SANBUILDDIR)/dirs:
@@ -223,11 +244,39 @@ $(SANBUILDDIR)/dirs:
 	-@$(TOUCH) $(SANBUILDDIR)/dirs
 
 $(SANBUILDDIR)/%.o: src/%.c | $(SANBUILDDIR)/dirs
-	$(CC) $(CFLAGS) $(SAN_FLAGS) $(INCLUDES) -c $< -o $@
+	$(SAN_CC) $(SAN_CFLAGS) $(SAN_FLAGS) $(INCLUDES) -c $< -o $@
+
+# -lm n'existe pas sous MSVC (le math.h de l'UCRT est natif) : filtre selon le
+# compilateur des sanitizeurs.
+SAN_LIBS = $(if $(filter clang,$(SAN_CC)),-lwinmm -luser32,-lm)
+
+# Objets des suites de test, compiles avec les sanitizeurs : sans eux, la
+# sanitisation ne voit que l'interpreteur et laisserait passer un UAF de test.
+# Suites autonomes sous sanitizeurs. Sont excludees de cette boucle :
+#  - test_print : elle se re-invoque elle-meme par system() et se relaie
+#    donc elle-meme — sa sanitisation complete demande un harnais ;
+#  - test_fatal : est lancee avec l'emulateur en argv (voir regle
+#    test-fatal) — elle est sanitizee par la boucle .bas, qui rejoue sa
+#    fixture sous ASan.
+SANTSTESTS = os rt lex par gfx
+
+$(SANBUILDDIR)/tests/%.o: tests/test_%.c | $(SANBUILDDIR)/dirs
+	-@$(MKDIR) $(SANBUILDDIR)/tests
+	$(SAN_CC) $(SAN_CFLAGS) $(SAN_FLAGS) $(INCLUDES) -c $< -o $@
+
+$(SANBUILDDIR)/test_%.exe: $(SANBUILDDIR)/tests/%.o $(SANOBJS)
+	-@$(MKDIR) $(SANBUILDDIR)
+	$(SAN_CC) $(SAN_CFLAGS) $(SAN_FLAGS) -o $@ $< $(SANOBJS) $(SAN_LIBS)
+	@for d in "$(SAN_RT_DIR)" "$(SAN_RT_DIR)/../windows"; do \
+	  if [ -f "$$d/clang_rt.asan_dynamic-x86_64.dll" ]; then \
+	    cp -f "$$d/clang_rt.asan_dynamic-x86_64.dll" $(SANBUILDDIR)/; break; fi; done
 
 $(SAN_APP): $(SANOBJS) src/main.c
 	-@$(MKDIR) $(SANBUILDDIR)
-	$(CC) $(CFLAGS) $(SAN_FLAGS) $(INCLUDES) -o $(SAN_APP) src/main.c $(SANOBJS) -lm
+	$(SAN_CC) $(SAN_CFLAGS) $(SAN_FLAGS) $(INCLUDES) -o $(SAN_APP) src/main.c $(SANOBJS) $(SAN_LIBS)
+	@for d in "$(SAN_RT_DIR)" "$(SAN_RT_DIR)/../windows"; do \
+	  if [ -f "$$d/clang_rt.asan_dynamic-x86_64.dll" ]; then \
+	    cp -f "$$d/clang_rt.asan_dynamic-x86_64.dll" $(SANBUILDDIR)/; break; fi; done
 
 # detect_leaks=0 : l'interpreteur alloue beaucoup et ne libere pas tout (les
 # chaines des variables, les tableaux effaces). Les fuites sont un chantier
@@ -237,6 +286,18 @@ test-san:
 ifeq ($(HAVE_SAN),1)
 ifneq ($(findstring sh,$(SHELL)),)
 	@$(MAKE) --no-print-directory $(SAN_APP)
+	@echo "=== Suites C sous ASan + UBSan ==="
+	@rc=0; for t in $(SANTSTESTS); do \
+	  $(MAKE) --no-print-directory $(SANBUILDDIR)/test_$$t.exe >/dev/null || exit 2; \
+	  ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+	    $(SANBUILDDIR)/test_$$t.exe > $(SANBUILDDIR)/test_$$t.out 2>&1; st=$$?; \
+	  if [ $$st -ne 0 ]; then echo "ECHEC sanitizeurs : test_$$t"; tail -25 $(SANBUILDDIR)/test_$$t.out; rc=1; fi; \
+	done; [ $$rc -eq 0 ] || exit 1
+	@echo "--- test_fatal (sous ASan, avec sa fixture) ---"
+	@$(MAKE) --no-print-directory $(SANBUILDDIR)/test_fatal.exe >/dev/null || exit 2
+	@ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 \
+	  $(SANBUILDDIR)/test_fatal.exe "$(SAN_APP)" $(TESTDIR)/fatal_stop.bas $(TESTDIR)/test_if.bas \
+	  > $(SANBUILDDIR)/test_fatal.out 2>&1 || { tail -25 $(SANBUILDDIR)/test_fatal.out; exit 1; }
 	@echo "=== Suite .bas sous ASan + UBSan ==="
 	@ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=print_stacktrace=1 $(MAKE) --no-print-directory test-bas APP_RUN=$(SAN_APP)
 else
@@ -244,9 +305,10 @@ else
 	@exit 1
 endif
 else
-	@echo "test-san : $(CC) ne fournit ni libasan ni libubsan (constat: $(ASAN_LIB) / $(UBSAN_LIB))."
+	@echo "test-san : ni $(CC) (constat: $(ASAN_LIB) / $(UBSAN_LIB)) ni clang (sonde a l'installation) ne fournissent de runtime ASan/UBSan."
 	@echo "  Windows / MSYS2 : pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan"
-	@echo "  La CI windows-asan installe ces paquets et execute cette cible."
+	@echo "  ou LLVM (clang embarque le runtime en DLL). La CI windows-asan installe"
+	@echo "  ces paquets et execute cette cible."
 	@exit 1
 endif
 

@@ -72,21 +72,23 @@
 > fautive (`DPOKE 4100,1234`) ne contenait même pas le mot-clé, et cette
 > méprise a coûté de longues investigations — cf. section Défauts connus.
 >
-> Le même soir, la Priorité C perd deux items et le projet un défaut
-> **conçu** : les tables VDI indexées sont suivies de `SHEL_FIND`/`SHEL_READ`/
-> `SHEL_GET`/`SHEL_PUT` **réellement implantés** (`src/runtime/shel_env.c`) et
-> de la correction **D24** (`PEEK($FFFFFE08)` lisait hors du bloc vmem — la
-> conversion adresse‑Atari → pointeur‑hôte n'était pas une émulation). La
-> chasse de D24 a déterré **D26** : un plantage latent du tas **reproduit sur
-> HEAD sans ces travaux** (`PELLIPSE` + stdout redirigé vers fichier → SIGSEGV
-> dans `ntdll!RtlFreeHeap` à la libération du bloc de 1 Mo). Page heap,
-> watchpoint sur l'en‑tête du bloc, page de garde collée après lui : **muet**.
-> Le bloc n'est jamais écrit hors bornes ; cause racine non identifiée.
-> Mitigation **conçue et documentée** : ne pas libérer — le noyau réclame le
-> bloc à la sortie, précédent du framebuffer statique. Récit complet à la
-> « Septième passe », second tableau.
+> Le même soir, la Priorité C perd deux items : les tables VDI indexées sont
+> suivies de `SHEL_FIND`/`SHEL_READ`/`SHEL_GET`/`SHEL_PUT` **réellement
+> implantés** (`src/runtime/shel_env.c`) et de la correction **D24**
+> (`PEEK($FFFFFE08)` lisait hors du bloc vmem — la conversion adresse‑Atari →
+> pointeur‑hôte n'était pas une émulation). La chasse de D24 avait déterré
+> **D26**, un plantage latent du tas ; close le jour même : le Makefile a
+> appris à sanitizer **avec clang quand gcc est nu**, `make test-san` a rendu
+> sa **première sortie**, et cette sortie a nommé les coupables en trois
+> minutes — le remplissage de `gfx_ellipse` écrivait à une adresse **repliée**
+> (borne manquante, `PELLIPSE` passait `fill=1` alors que GEM dessine en
+> contour) : muet à la page heap et aux watchpoints, évident pour UBSan. Le
+> `free()` du bloc vmem est **de retour**, la mitigation provisoire effacée.
+> Le job CI `windows-asan`, vert, est devenu **bloquant** ; sa première
+> moisson compte aussi l'**UAF de `OP_INSERT_ELEM`** et un débordement signé
+> du `TIMER` après 3 h. Récit complet à la « Septième passe », second tableau.
 >
-> Compteur : **2 défauts ouverts** (solde de D6, D22) + **D26 conçu**. **D7′ est clos** le
+> Compteur : **2 défauts ouverts** (solde de D6, D22). **D7′ est clos** le
 > même jour : forme manuelle `n, x(), y()`, bornes 27/28/29 et clause
 > `OFFSET`, chacun tenu par une sonde vérifiée à l'effet (`POINT`). Était 8 au
 > matin : **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) sont tombés dans
@@ -116,7 +118,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths, chaînes (31), bits (8), MAT (**14 formes du cahier justes + XCPY/scalaire depuis 2026-12-13**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
-| 🔴 Défauts | **2 ouverts** + **D26 conçu** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23** ; **D24, D26 et l'UAF de `OP_INSERT_ELEM` corrigés le 2026-12-13** (septième passe — D26 démasquée par la première sortie de `make test-san`, rendu possible par le repli clang du Makefile). Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. C3 : **accès indexé des tables fait** (équivalence du manuel, D25 payée en route) — la forme `CONTRL ct(), 0` n'existe pas au manuel et reste `MANquant`. C5 (`SHEL_*`) : **fait le soir même** pour `FIND`/`READ`/`GET`/`PUT` (implantations réelles, `shel_env.c`) — restent les stubs assumés `SHEL_WRITE`/`SLEEP`/`FWATCH`/`REDIR`/`OVL*` et `MERGE`. Reste aussi TOS étendu et la référence-à-trouver du passage typé C7 |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -285,7 +287,7 @@ L'adressage est un **masque sur l'espace 1 Mo** (`addr & (VMEM_SIZE-1)`), jamais
 une conversion adresse→pointeur hôte (**D24**, corrigé 2026-12-13 ; deux faits
 épinglés par `tests/test_rt.c` : big-endian comme le 68000, masque sur 20 bits —
 `$FFFFFE08` se replie en `$00FFFFE08`). Le bloc n'est **pas libéré** à l'arrêt
-(**D26** conçu — voir Septième passe).
+(**D26** fermée le jour même — voir Septième passe).
 
 ### Graphismes (framebuffer ANSI, pas de SDL2)
 
@@ -613,7 +615,7 @@ flux** (switch, chute, chaîne de `case`), pas qu'il a cassé la sémantique de
 la ligne. Trois reproductions successives sur des bancs d'essai différents
 n'auraient rien donné : le banc d'essai était juste.
 
-#### Septième passe, second tableau — `SHEL_*` réels, **D24**, et **D26** conçu
+#### Septième passe, second tableau — `SHEL_*` réels, **D24**, et **D26** conçue puis fermée le jour même
 
 `SHEL_FIND` cherche réellement le fichier (trouvé = 1, absent = 0 — l'invariant
 du manuel, plus une valeur de stub) ; `SHEL_READ` remplit commande et paramètres
@@ -629,7 +631,9 @@ fichier (`OPEN`/`KILL`), la valeur testée ne dépend donc plus de l'hôte.
 ` dans une chaîne C, avalé par un `&&` dont la commande précédente était morte). Épinglés cette fois par les **vrais noms d'API** (`vmem_read_card`, pas `vmem_peek`) : deux erreurs de sémantique découvertes à l'exécution, que le test « écrit de tête » aurait cachées — `vmem` est **big-endian** (comme le 68000) et le masque est `VMEM_SIZE-1` = **20 bits** |
 | Le plantage qui a occupé la soirée n'était **pas D24** : il se reproduisait avec le binaire HEAD pur | un crash *apparu après tes modifications* doit d'abord être **essayé sur HEAD** ; ici HEAD craquait pareil (`PELLIPSE` → stdout fichier) et la semaine de soupçons sur `shel_env.c` (le lien seul « suffisait ») reposait sur un banc où le comparant n'existait pas |
 | `test_os` n'affichait pas la ligne `Resultat : n/n` que l'outillage compte ; les totaux documentés (441) derivaient du grep d'un autre fichier | le **compte d'assertions se lit à l'exécution**, suite par suite : 451 réelles (os 102, rt 208, lex 54, par 23, gfx 45, print 13, fatal 6) + **36** programmes `.bas` (le « 33 » que charriaient les docs était le compteur *interne* d'un `.bas`, pas le nombre de programmes) |
-| **D26 conçu** : le `free()` du bloc vmem casse dans `ntdll!RtlFreeHeap` **seulement quand stdout est un fichier** ; pipe et NUL jamais. Muet à la page heap, au watchpoint d'en‑tête, à la page de garde après le bloc | la mitigation n'est pas la cause trouvée : un écraseur écrit **via une valeur** (pas une adresse connue), hors de portée des watchpoints posés. Ne pas libérer un bloc de la durée de vie du processus est **sûr** et déjà la convention du framebuffer de ce fichier. Le défaut reste **ouvert à l'investigation** (reproducteur : `PELLIPSE 200,200,30,20` → stdout fichier), la cicatrice est écrite dans `vmem_shutdown` |
+| **D26 conçu → FERMÉE le jour même** : le `free()` du bloc vmem cassait dans `ntdll!RtlFreeHeap` **seulement quand stdout était un fichier** ; muet à la page heap, au watchpoint d'en‑tête, à la page de garde. La première sortie de `make test-san` (le Makefile sait maintenant sanitizer **avec clang quand gcc est nu**) a nommé le coupable : le **remplissage** de `gfx_ellipse` — un `py` négatif évaluait `(size_t)py * g_width` en offset énorme, l'écriture se **repliait avant** le framebuffer, sur les méta‑données du tas. `PELLIPSE` passait `fill=1` alors que GEM dessine en **contour** (`pellipse` = outline, `pfellipse` = rempli, et GFA n'expose pas le second) | une écriture à adresse **repliée** est hors de portée de tout watchpoint posé sur une adresse connue — seul un outil qui vérifie **l'arithmétique d'adresse avant le write** (UBSan `pointer-overflow`, ASan) la voit. Les bornes sont remises aux deux remplissages (ellipse, polygone), `PELLIPSE` rendu au contour du manuel, le `free()` revenu et vérifié sous ASan. La suite entière (C + `.bas` + fixture FATAL) tourne désormais sous sanitizeurs et le job CI est **bloquant** |
+| **UAF de `OP_INSERT_ELEM`** (`vm_statement.c`) : `vv` était libéré **puis** lu par `gfa_value_to_float(vv)` ; `test_new2026.bas` l'exécutait depuis toujours, la suite était verte | deuxième prise du premier jour de sanitisation : la valeur est lue **avant** la libération. Un opcode qui « rend 0 ou une valeur plausible » avec une lecture dans un bloc rendu ne se voit **qu'**avec des allocateurs méfiants |
+| **`TIMER` débordé après 3 h** : `delta_ms * 200` dépasse `long` 32 bits au‑delà de 10 737 418 ms | UBSan l'a sonné, corrigé en 64 bits côté MSVC et par factorisation exacte (`200/1000 = 1/5`, `q*40` jamais débordé) côté C89 strict — l'arithmétique « petit signal × constante » mérite un regard 32 bits partout où le delta vient du mur |
 
 ### D8' en détail : `MAT` forme par forme
 

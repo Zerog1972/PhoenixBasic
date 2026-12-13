@@ -19,12 +19,15 @@
 #     opendir/unlink/statvfs/gettimeofday est le travail qui debloquerait une
 #     vraie suite complete sous Linux (et valgrind/ASan, et la couverture).
 #
-#   windows-asan : la meme suite .bas rejouee sous AddressSanitizer +
-#     UndefinedBehaviorSanitizer. Etape non bloquante (continue-on-error) :
-#     l'interpreteur a encore des comportements a inventorier (MAT, D8') et la
-#     sortie n'a jamais ete observee avec cette chaine d'outils. A rendre
-#     bloquante des la premiere sortie propre — c'est elle qui aurait arrete
-#     l'interpreteur (D7) et corrompu le tas (D8) pendant que la suite etait verte.
+#   windows-asan : suites C + .bas rejouees sous AddressSanitizer +
+#     UndefinedBehaviorSanitizer. BLOQUANTE depuis le 2026-12-13 : la
+#     premiere sortie a ete obtenue localement (repli clang du Makefile
+#     quand gcc est nu) et elle etait propre apres correction des trois
+#     defauts qu'elle a devoiles le jour meme : UAF de OP_INSERT_ELEM,
+#     debordement d'ecran de gfx_ellipse/polygone remplis (cause racine
+#     de D26) et debordement signe du TIMER apres 3 h. C'est exactement
+#     ce qu'elle aurait arrete pendant que D7/D8 vivaient sous une suite
+#     verte — la rendre bloquante etait la dette, elle est payee.
 #
 #   probe : « make probe » rejoue tools/probe_features.py, une sonde par phrase
 #     de PLAN.md/README.md qui decrit un comportement. Etape bloquante : c'est
@@ -100,9 +103,8 @@ jobs:
           make probe
 
   windows-asan:
-    name: Windows / MinGW-w64 sous ASan + UBSan (non bloquant)
+    name: Windows / MinGW-w64 sous ASan + UBSan (bloquante depuis 2026-12-13)
     runs-on: windows-latest
-    continue-on-error: true
     defaults:
       run:
         shell: msys2 {0}

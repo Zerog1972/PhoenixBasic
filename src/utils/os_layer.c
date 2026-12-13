@@ -1396,8 +1396,21 @@ os_int32 os_time_ticks(void)
     os_int32 ticks;
 
     delta_ms = get_ms_now() - g_startup_ticks_ms;
-    /* Conversion ms -> ticks 200 Hz avec arrondi */
-    ticks = (os_int32)(((os_int32)(delta_ms) * 200L) / 1000L);
+    /* Conversion ms -> ticks 200 Hz avec arrondi. delta_ms * 200 deborde
+     * le long 32 bits au-dela de 10 737 418 ms (3 h) — UBSan l'a sonne au
+     * premier jour de sanitisation. Le hote Windows a le droit au 64 bits
+     * (extension MSVC assumée, comme les // plus haut dans ce fichier) ;
+     * le chemin C89 strict (Atari/Pure C) reste 32 bits par factorisation
+     * exacte : 200/1000 = 1/5, done q*40 <= LONG_MAX sans jamais deborder. */
+#if defined(_WIN32) && defined(_MSC_VER)
+    ticks = (os_int32)((((long long)delta_ms) * 200 + 500) / 1000);
+#else
+    {
+        os_int32 q = delta_ms / 5;
+        os_int32 r = delta_ms - q * 5;      /* r dans {0..4} */
+        ticks = q * 40 + ((r * 200 + 500) / 1000);
+    }
+#endif
 
     return ticks;
 }

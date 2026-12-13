@@ -1654,8 +1654,13 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     gfa_value *vv = gfa_value_pop(rt);
                     gfa_value *xv = gfa_value_pop(rt);
                     int idx, total, i2;
-                    double *arr;
-                    idx = (int)gfa_value_to_long(xv);
+                    double val, *arr;
+                    /* Lire AVANT de liberer : la version 2026-10 liberait
+                     * vv puis lisait gfa_value_to_float(vv) — lecture dans
+                     * un bloc rendu (heap-use-after-free, le premier que la
+                     * suite ASan ait vu en dix-huit mois de suites vertes). */
+                    idx = (xv != NULL) ? (int)gfa_value_to_long(xv) : -1;
+                    val = (vv != NULL) ? gfa_value_to_float(vv) : 0.0;
                     if (xv) os_mem_free(xv);
                     if (vv) os_mem_free(vv);
                     total = (int)iv->value.arr.total_elements;
@@ -1663,7 +1668,7 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                     if (idx >= 0 && idx < total && vv != NULL) {
                         for (i2 = total - 1; i2 > idx; i2--)
                             arr[i2] = arr[i2 - 1];
-                        arr[idx] = gfa_value_to_float(vv);
+                        arr[idx] = val;
                     }
                 } else {
                     while (rt->sp > 0) gfa_value_discard(rt, 1);

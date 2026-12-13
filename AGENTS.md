@@ -17,8 +17,7 @@ src/
  │    ├── vm_statement.c (opcodes instructions : PRINT, fichiers, gfx, MAT…)
  │    ├── vm_internal.h  (contrat VM_ADV/VM_RET0 entre modules VM)
  │    ├── vmem.c/h       (mémoire virtuelle 68k — PEEK/POKE ; adresse
-│    │                  masquée sur 1 Mo, jamais pointeur hôte — D24 ;
-│    │                  bloc non libéré à l'arrêt — D26 conçu)
+│    │                  masquée sur 1 Mo, jamais pointeur hôte — D24)
 │    └── shel_env.c/h   (environnement shell hôte — SHEL_FIND/READ/GET/PUT)
  ├── memory/        (memory.c — symboles, tableaux, DATA)
  ├── builtins/      (gfamath.c/h, strings.c/h, matrix.c/h, bit_ops.c/h)
@@ -124,9 +123,13 @@ make probe        # ou : python tools/probe_features.py — 169 sondes
 make probe-md     # tableau Markdown pour PLAN.md
 make lint         # ou : python tools/check_keywords.py — 549 tokens (classe D10)
 
-# Suite .bas rejouee sous AddressSanitizer + UBSan. La cible detecte l'absence de
-# libasan/libubsan (cas d'un MinGW-w64 nu) et rend 1 avec la commande d'installation
-# au lieu de simuler un succes : job CI `windows-asan`, non bloquant pour l'instant.
+# Suites C + .bas rejouees sous AddressSanitizer + UBSan. La cible detecte
+# l'absence de libasan/libubsan chez gcc et se REPLIE SUR CLANG (runtime en
+# DLL, detection active par compilation d'un tick) ; sans ni l'un ni l'autre
+# elle rend 1 avec la commande d'installation au lieu de simuler un succes.
+# Job CI `windows-asan` : BLOQUANT depuis le 2026-12-13 (sa premiere sortie a
+# devoile l'UAF de OP_INSERT_ELEM et les ecrans repliees de gfx_ellipse —
+# cause racine de D26 — pendant que la suite ordinaire etait verte).
 make test-san
 
 make clean    # Nettoie build/

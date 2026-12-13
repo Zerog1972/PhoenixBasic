@@ -48,19 +48,21 @@ int vmem_init(void)
 
 void vmem_shutdown(void)
 {
-    /* DEFECT-DESIGNE (D26) : ce bloc de 1 Mo N'EST PAS libere.
-     * Une corruption du tas a l'entree de free() existe, REPRODUITE
-     * SUR HEAD  (programme PELLIPSE + stdout redirige vers fichier
-     * -> SIGSEGV dans ntdll!RtlFreeHeap ; page heap, watchpoints et
-     * page de garde apres le bloc restent muets ; le bloc lui-meme
-     * n'est jamais ecrit hors bornes : le watchpoint de son extremite
-     * ne se declenche pas). Cause racine non identifiee a ce jour.
-     * Mitigation retenue, sure et precedensee dans ce projet (le
-     * framebuffer BSS) : le bloc a la duree de vie du processus, le
-     * noyau le reclame a la sortie. vmem_init garde son bloc via le
-     * test "deja initialise" : le REPL le reutilise zero.
+    /* D26 FERMEE le 2026-12-13. La non-liberation pratiquee hier soir
+     * masquait un ecraseur : le remplissage de gfx_ellipse (et celui
+     * des polygones) evaluait (size_t)py * g_width sans controle de
+     * bornes ; un py negatif — PELLIPSE passait fill=1 alors que GEM
+     * dessine en contour — repliait l'ecriture AVANT le framebuffer,
+     * sur les meta-donnees du tas. Muet a la page heap et aux
+     * watchpoints (le coupable ecrit une adresse repliee, pas une
+     * adresse observee), vu immediatement par UBSan des le premier
+     * jour de sanitisation. Les bornes sont remises dans gfx.c ; le
+     * free revient, verifie sous ASan par la suite complete.
      */
-    g_mem = NULL;
+    if (g_mem != NULL) {
+        free(g_mem);
+        g_mem = NULL;
+    }
 }
 
 os_int32 vmem_size(void)

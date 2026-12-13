@@ -983,11 +983,17 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_emit(ctx, OP_BOX_GFX);
                     break;
                 case 13:  /* PELLIPSE x,y,rx,ry */
+                    /* fill = 0 : GEM dessine l'ellipse en CONTOUR
+                     * (pellipse = outline ; c'est pfellipse qui remplit,
+                     * et GFA Basic ne l'expose pas). Le chemin rempli de
+                     * gfx_ellipse ecrivait sans controle de bornes et est
+                     * la cause racine de D26 ; le rendre juste ne
+                     * dispense pas d'employer la forme du manuel. */
                     cg_expression(ctx, a0);
                     cg_expression(ctx, a1);
                     cg_expression(ctx, a2);
                     cg_expression(ctx, a3);
-                    cg_emit_float_const(ctx, OP_PUSH_CONST, (double)1);
+                    cg_emit_float_const(ctx, OP_PUSH_CONST, (double)0);
                     cg_emit(ctx, OP_ELLIPSE_GFX);
                     break;
                 case 14:  /* PLOT x,y */

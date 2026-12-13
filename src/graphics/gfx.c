@@ -520,9 +520,19 @@ void gfx_ellipse(int x, int y, int rx, int ry, int fill)
         px = x + (int)(rx * cos(t));
         py = y + (int)(ry * sin(t));
         if (fill) {
-            if (in_clip(px, py))
+            /* BORNES d'abord : 'in_clip' ne teste que le clip. Un py
+             * negatif evaluait (size_t)py * g_width en un enormous
+             * offset : le write tombait sur une adresse repliee AVANT
+             * le framebuffer — un octe egare dans les meta-donnees du
+             * tas, cause racine de D26 (SIGSEGV dans RtlFreeHeap a la
+             * liberation du bloc vmem, muet a la page heap et aux
+             * watchpoints). Revele le 2026-12-13 par UBSan, premier
+             * jour ou la suite a tourne sous sanitizeurs. */
+            if (px >= 0 && px < g_width && py >= 0 && py < g_height &&
+                in_clip(px, py)) {
                 g_fb[(size_t)py * (size_t)g_width + (size_t)px] =
                     (unsigned char)g_fg_color;
+            }
         } else {
             gfx_plot(px, py);
         }
@@ -585,6 +595,10 @@ void gfx_polygon(int n, const int *xy, int fill)
                 int xa = xs[i], xb = xs[i + 1];
                 int xx;
                 if (xa > xb) { int t = xa; xa = xb; xb = t; }
+                /* clip d'intersection aux bornes AVANT d'ecrire
+                 * (meme classe que le remplissage d'ellipse, D26) */
+                if (xa < 0) xa = 0;
+                if (xb >= g_width) xb = g_width - 1;
                 if (xa < x_min) xa = x_min;
                 if (xb > x_max) xb = x_max;
                 for (xx = xa; xx <= xb; xx++) {

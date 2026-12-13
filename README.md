@@ -207,7 +207,9 @@ documentation avait dérivé entre août et octobre 2026).
 mingw32-make probe      # doc vs binaire : exit 1 dès qu'une affirmation est fausse
 mingw32-make probe-md   # tableau Markdown pour PLAN.md
 mingw32-make lint       # tables de mots-clés : exit 1 si un token est câblé sans être lexé
-mingw32-make test-san   # même suite .bas sous ASan + UBSan (veut libasan/libubsan)
+mingw32-make test-san   # suites C + .bas sous ASan + UBSan — si gcc est nu,
+                        # repli automatique sur clang (runtime en DLL) ; job CI
+                        # bloquant depuis 2026-12-13
 ```
 
 En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
