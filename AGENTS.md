@@ -117,9 +117,9 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py — 165 sondes
+make probe        # ou : python tools/probe_features.py — 166 sondes
 make probe-md     # tableau Markdown pour PLAN.md
-make lint         # ou : python tools/check_keywords.py — 548 tokens (classe D10)
+make lint         # ou : python tools/check_keywords.py — 549 tokens (classe D10)
 
 # Suite .bas rejouee sous AddressSanitizer + UBSan. La cible detecte l'absence de
 # libasan/libubsan (cas d'un MinGW-w64 nu) et rend 1 avec la commande d'installation

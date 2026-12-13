@@ -167,7 +167,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (formats #, ##.##, **, $$, +, -, virgules — format exposant `^^` implémenté le 2026-12-13, D15), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
 | **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST, CHAIN |
 | **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
-| **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en formes `n, pts&()` et `n, x(), y()` (manuel, depuis 2026-12-13 ; ⚠️ clause `OFFSET` non parsée — voir Limitations) |
+| **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en formes `n, pts&()` et `n, x(), y() [OFFSET x,y]` (manuel, complet depuis 2026-12-13 — D7′ clos) |
 | **Son** | `SOUND ch, freq, dur, vol, env` ✓ ; `BEEP` **nu** ✓ — c'est la signature du cahier §8.18, fréquence et durée relèvent de `SOUND` ; `WAVE canal, env, forme, periode, duree, freq` **rejeté alors que le cahier le spécifie** — voir D12 |
 | **Événements** | ON ERROR, ERROR, ERR, RESUME NEXT, FATAL, PAUSE, DELAY, WAIT ; `EVERY` (périodique) et `AFTER` (une seule fois) **déclenchent bien le `GOSUB`** — corrigé le 2026-10-23 : le timer était armé, le callback jamais enregistré, et rien ne permettait à un callback C de reprendre le fil du bytecode ; `PAUSE` et `DELAY` laissent passer les timers ; `ON BREAK` et `ON KEY GOSUB` parsés sans effet (D13) |
 | **Système/TOS** | GEMDOS()/BIOS()/XBIOS()/VDISYS() (26 appels GEMDOS réels, 5 BIOS, 8 XBIOS), SYSTEM/EXEC, SHEL_*, FSFIRST/FSNEXT/FNAME, DIR$, DFREE, KILL, MKDIR, TIMER/DATE$/TIME$/SETTIME, CONIN ; `CONOUTI` et `KEY` **uniquement en instruction** — ce sont des extensions de l'émulateur, le cahier ne les définit pas (`KEYDEF`/`KEYGET`/`KEYTEST` oui, §8.20) ; `KEY n,"chaîne$"` charge le tampon que `KEYGET` relit |
@@ -215,8 +215,8 @@ En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
 boussole turtle corrigée — voir PLAN.md « Sixième passe »), **Priorité C =
 7 gros sous-systèmes** (AES, VDI, fichiers random, `W:`/`L:` pour le passage
 typé, `SHEL_*`, `MERGE`, TOS étendu), et **3 défauts ouverts** (solde de D6 —
-périphériques série —, D7′ (solde : clause OFFSET seulement ; la forme manuelle n, x(), y() est supportée), D22 — instruction `CALL` absente
-du parser).
+périphériques série —, D22 — instruction `CALL` absente du parser).
+(`OFFSET` est parsé, lui : D7′ est clos le 2026-12-13.)
 
 Six écarts de plus ont été **corrigés le 2026-12-13** : `RESUME` nu qui rejouait la
 faute en **boucle silencieuse** (D5 — il rejoue désormais l'énoncé entier, avec garde
@@ -263,7 +263,7 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | `MALLOC` | Partiel — le libéré n'est pas complet |
 | Graphiques | `BITBLT`, `VSETCOLOR`, `BOUNDARY n` (un seul argument, cf. manuel), `ARECT`, `DRAW(i)` câblés le 2026-12-13. `BOUNDARY` : pour un rectangle ou un disque pleins, bordure et remplissage sont les mêmes pixels — le drapeau ne change visiblement que le contour des polygones remplis |
 | Tortue (`DRAW` chaine) | Boussole du manuel : 0 = haut, 90 = droite, sens horaire (corrigé 2026-12-13 — l'émulateur suivait la convention mathématique). Le stylo part **levé** : dessiner exige `PD` dans la chaine, comme dans les exemples du manuel |
-| `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Corrigé** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`) ; la forme **manuelle** `n, x(), y()` (deux tableaux à une dimension) est supportée depuis 2026-12-13, bornes 27/28/29. Reste : clause `OFFSET` non parsée ; 128 points maximum (erreur 27) |
+| `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | **Complet** : la forme `n, pts&()` ne provoque plus de violation d'accès (`tests/test_poly.bas`) ; la forme **manuelle** `n, x(), y() [OFFSET x_off, y_off]` (deux tableaux à une dimension) est supportée depuis 2026-12-13 (**D7′ clos**), bornes 27/28/29 ; 128 points maximum (erreur 27). `OFFSET` est un mot réservé par la même occasion |
 | **Matrices (`MAT`)** | **Les 14 formes du cahier §11.2 sont justes** (mesurées, formées par sonde), `MAT XCPY a()=b()` (transposition à la copie, selon le manuel) et le produit scalaire `MAT a = 3 * a()` en plus depuis le 2026-12-13. `MAT a = ABS(a())`, forme **hors cahier**, est **refusée explicitement** — elle mettait la matrice à zéro silencieusement. `INV`/`RANG`/`NORM`/`INPUT`/`DET` sont sondés et justes. Voir PLAN.md **D4/D8′** |
 | Random I/O (`GET#`/`PUT#`) | Fonctionnel depuis le 2026-10-23 (D3) — voir la ligne `FIELD` ci-dessous |
 | `BGET` / `BPUT` | **Conforme au manuel GFA 3.5** : `BGET #i,adr,cnt` / `BPUT #n,adr,cnt`, la **seule** forme que le manuel connaisse, aller-retour vérifié octet pour octet. **D1 est retiré le 2026-10-23 : double fausse alerte** — la « forme GFA `BGET #n, var` » n'existe pas, et le décalage d'octet non plus. `adr` désigne la mémoire 68k émulée (vmem), comme `PEEK`/`POKE` |

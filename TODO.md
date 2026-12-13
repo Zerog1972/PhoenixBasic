@@ -70,17 +70,18 @@
 4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
 
 Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
-`PROCEDURE` —, D7′, D22 — `CALL` absent du parser — ; **D1 retiré : double
+`PROCEDURE` —, D22 — `CALL` absent du parser — ; **D1 retiré : double
 fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
 D14, D16, D17, D18, D19, D20, puis D2 et D3 le 2026-10-23, les quatre premiers
 ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde de
-D8′, D21 et une partie de D6 le 2026-12-13) sont
+D8′, D21, D7′ (forme manuelle + `OFFSET`), la Priorité B et une partie de D6
+le 2026-12-13) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **165** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **166** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
-et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (548 tokens) bloque en
+et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (549 tokens) bloque en
 outre la classe de panne de D10 : un `TOK_*` câblé sans entrée dans `keywords.c`.
 
 ## Règle de maintenance

@@ -7,7 +7,7 @@
 >
 > Dernière vérification : **2026-12-13**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
 > Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **441 assertions C**
-> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **165 sondes**,
+> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **166 sondes**,
 > 0 écart doc/binaire), `make lint` (exit 0), et `make test-san` (exit 1 pour cause
 > de `libasan` absente — c'est son comportement documenté, jamais observé autrement).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
@@ -55,7 +55,9 @@
 > manuel, et tampon de commande turtle non terminé — comparaison d'un octet
 > **non initialisé** de la pile pour chaque commande à deux lettres.
 >
-> Compteur : **3 défauts ouverts** (solde de D6, D7′, D22). Était 8 au
+> Compteur : **2 défauts ouverts** (solde de D6, D22). **D7′ est clos** le
+> même jour : forme manuelle `n, x(), y()`, bornes 27/28/29 et clause
+> `OFFSET`, chacun tenu par une sonde vérifiée à l'effet (`POINT`). Était 8 au
 > matin : **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) sont tombés dans
 > la cinquième passe, **D4/D5/D8′(solde)/D21** aussi.
 > Le document contient les corrections **D7 / D8 / D9** (`c8ab8a1`) et les passes de
@@ -69,8 +71,8 @@
 
 ```
 mingw32-make test-all      →  exit 0   (441 assertions C exécutées + 35 programmes .bas)
-python tools/probe_features.py → exit 0   (165 sondes, 0 écart doc/binaire)
-python tools/check_keywords.py → exit 0   (548 tokens, 0 token câblé jamais lexé)
+python tools/probe_features.py → exit 0   (166 sondes, 0 écart doc/binaire)
+python tools/check_keywords.py → exit 0   (549 tokens, 0 token câblé jamais lexé)
 ```
 
 PhoenixBasic est un interpréteur **GFA Basic 3.5** (BASIC historique de l'Atari ST)
@@ -83,7 +85,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths, chaînes (31), bits (8), MAT (**14 formes du cahier justes + XCPY/scalaire depuis 2026-12-13**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
-| 🔴 Défauts | **3 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D7′** (points sur pile), **D22** (`CALL` absent du parser, ouvert le 2026-12-13) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** (`CALL` absent du parser, ouvert le 2026-12-13) — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -119,8 +121,8 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-12-13 : 165 sondes, 165 cohérentes, 0 écart → exit 0**, et `make lint`
-(548 tokens) → exit 0. La sonde est
+**État 2026-12-13 : 166 sondes, 166 cohérentes, 0 écart → exit 0**, et `make lint`
+(549 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
 Les écarts assumés d'hier (écriture et lecture hors bornes acceptées en silence) ont
@@ -265,7 +267,7 @@ vmem 68k big-endian : PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE,
 | `FILL x,y[,lim]` | 2–3 | ✅ |
 | `CLIP x1,y1,x2,y2` · `ACLIP` | **4** (`ACLIP` ne prend pas de tableau) | ✅ |
 | `TEXT x,y,s$` · `ATEXT` · `ACHAR` | 3 | ✅ |
-| `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | `n, pts&()` **et** `n, x(), y()` (manuel) | ✅ corrigé 2026-10-19 (**D7**) — tracé vérifié par `POINT(x,y)` dans `tests/test_poly.bas` ; ✅ forme manuelle à deux tableaux le 2026-12-13 (**D7'**, `OP_POLY_GFX2`) ; reste : clause `OFFSET` non parsée |
+| `POLYLINE`/`POLYFILL`/`POLYMARK`/`APOLY`/`CURVE` | `n, pts&()` **et** `n, x(), y() [OFFSET x,y]` (manuel) | ✅ corrigé 2026-10-19 (**D7**) — tracé vérifié par `POINT(x,y)` dans `tests/test_poly.bas` ; ✅ **D7′ clos le 2026-12-13** : forme manuelle à deux tableaux + clause `OFFSET` (`OP_POLY_GFX2`, bornes 27/28/29), tenus par sondes à l'effet et `tests/test_polyo.bas` |
 | `SETCOLOR n, val` | **2** (pas `r,g,b`) | ✅ |
 | `MODE n`, `HARDCOPY` | 1 / 0 | ✅ (HARDCOPY sans effet) |
 | `GET x1,y1,x2,y2,buf$` · `PUT x,y,buf$` | 5 / 3 (buffer **chaîne**) | ✅ |
@@ -326,6 +328,13 @@ arguments sans effet ; la boussole turtle était inversée par rapport au manuel
 et le parseur turtle ne terminait pas son tampon de commande, comparant un octet
 **non initialisé** de la pile pour toute commande à deux lettres. Récit complet
 à la « Sixième passe du 2026-12-13 ».
+
+**D7′ est clos le 2026-12-13** : `POLYLINE n, x(), y() [OFFSET x_off, y_off]`,
+la forme que le manuel définit réellement (l'unique tableau de paires
+implémenté depuis 2026-10 est une extension conservée), bornes GFA 27/28/29,
+`OP_POLY_GFX2`, `OFFSET` dans le bit 2 de `operand2` (leçon D7 : l'union n'a
+pas de troisième slot). Sondes vérifiées à l'effet (`POINT`), plus
+`tests/test_polyo.bas` : base et `OFFSET` dans le même programme.
 
 ---
 
@@ -389,7 +398,7 @@ D12, D15 et le défaut latent D21 ont été corrigés le 2026-12-13** — voir
 | ID | Symptôme | Reproduction | Cause / piste | Impact |
 |----|----------|--------------|---------------|--------|
 | **D6** (solde) | `AUX:`/`MID:`/`IKB:` (série RS232/MIDI) refusés à l'ouverture ; `W:`/`L:` sur un appel de `PROCEDURE` n'a aucun effet de passage (`W:incw(x)` laisse `x = 5`) ; la coupure 16 bits réelle des arguments **non préfixés** d'appels système n'est pas modélisée | sondes `Rejet AUX:`, C7 | RS232/MIDI non émulés ; sémantique C7 non confirmée par le manuel (le `L:`/`W:` documenté ne vaut que pour les appels système et `CALL`) | **Faible** depuis 2026-12-13 : la forme du manuel — `L:`/`W:` en argument de `XBIOS`/`BIOS`/`GEMDOS` et périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` — fonctionne (groupe de sondes D6) |
-| **D7'** (solde) | Clause `OFFSET x_off,y_off` du manuel non parsée (`POLYLINE n, x(), y() OFFSET 5,5` → erreur de parse) | — | Le codegen ne connait que deux formes de points | **Faible** : la forme du manuel `n, x(), y()` est **supportée depuis 2026-12-13** (`OP_POLY_GFX2`, bornes 27/28/29, sonde par l'effet `POINT`) ; la forme `n, pts&()` (extension) est conservée ; « points sur pile » restait une invention de l'audit, jamais documentée |
+
 | **D22** | L'instruction `CALL addr` (code machine, manuel node « CALL ») → **erreur de parse**, avec ou sans préfixe `L:` | sonde `CALL instruction (D22)` | `TOK_CALL` est lexiqué mais n'a **aucun handler d'instruction** dans `parser.c` (même classe de panne que D12) | **Faible** en pratique (appeler du 68k émulé n'a de sens que couplé à la vmem) ; ouvert le 2026-12-13, découverte de passage du correctif D6 |
 
 ### Corrigés le 2026-10-23 (seconde passe) — `MAT`, `PRINT #`, DATA
@@ -765,8 +774,8 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **165 sondes** au 2026-12-13 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
-| `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **548 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **166 sondes** au 2026-12-13 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **549 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |
 | CI `windows-mingw` | ✅ 3 étapes | Suite complète, puis `CFLAGS=…-Werror`, puis **`make probe` en bloquant**. |
