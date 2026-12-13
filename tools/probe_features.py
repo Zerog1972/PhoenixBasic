@@ -801,14 +801,28 @@ PROBES = [
     # message [ALERT] emis pendant l'evaluation casse la sous-chaine attendue.
     ("FORM_ALERT retour", "C1", ['x = FORM_ALERT(3, "m")', 'PRINT "FA=";x',
                                  "END"], "FA=1", "STUB"),
-    # =============== D15 : PRINT USING, format exposant ================
-    # Le README annonce « PRINT USING (format #, ##.##, **, $$, +, -, ^^^^,
-    # virgules) ». Les formats verifies passent, pas « ^^ » : il est rendu
-    # litteralement (« 12.^^ »). Attendu : une notation exponentielle, donc la
+    # =============== D15 : PRINT USING, format exposant (CORRIGE) =========
+    # Le README annoncait « PRINT USING (format #, ##.##, **, $$, +, -, ^^^^,
+    # virgules) » ; l'engine ne reconnaissait que « ^^^^ » exactement et
+    # laissait « ^^ » passer en clair (« 12.^^ » mesure). CORRIGE le
+    # 2026-12-13 : toute sequence de ^ declenche le format exponentiel, chiffres
+    # de l'exposant = cares - 1, mantisse ajustee a la largeur des # avant le
+    # point — d'apres le GFA-Basic Compendium (doc officielle), exemple
+    # « PRINT USING "###.##^^^", 16 -> 16.00E+00 ; 1024 -> 1.02E+03 », tous les
+    # deux verifies ici. Attendu : une notation exponentielle, donc la
     # sous-chaine « E+ ». Si une future implementation rendait « e+ » minuscule
     # la sonde coterait VALUE : un faux negatif visible, pas un faux positif.
     ("PRINT USING ^^ (exposant)", "D15", ['PRINT USING "##.^^"; 12345', "END"],
-     "E+", "VAUX-FAUX"),
+     "E+", "OK"),
+    # Les deux formes piquées de l'exemple officiel, valeur verifiee case a
+    # case : la mantisse garde ses chiffres d'entier quand ils tiennent dans
+    # les # avant le point (16 -> 16.00E+00), sinon un chiffre (1024 ->
+    # 1.02E+03). Une sous-chaine « E+ » ne verrait pas une mantisse mal
+    # ajustee ; ces deux-la si.
+    ("PRINT USING ###.##^^^ 16", "D15", ['PRINT USING "###.##^^^"; 16',
+     "END"], "16.00E+00", "OK"),
+    ("PRINT USING ###.##^^^ 1024", "D15", ['PRINT USING "###.##^^^"; 1024',
+     "END"], "1.02E+03", "OK"),
     # =============== D16 : PRINT AT, parasite VT52 sur hote ANSI =======
     # os_con_cursor_set() (os_layer.c:1205-1219) emet ANSI PUIS VT-52 sans
     # condition : ESC Y l c. Un terminal ANSI ignore ESC Y et affiche les deux

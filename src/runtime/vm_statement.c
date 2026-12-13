@@ -60,6 +60,7 @@ static char *format_using(const char *fmt, double value)
     int int_digits;
     int frac_digits;
     int exp_format;
+    int exp_carets;   /* D15 : longueur de la sequence de ^ */
     int i;
     int fmt_len;
     int pos;
@@ -82,6 +83,7 @@ static char *format_using(const char *fmt, double value)
     int_digits = 0;
     frac_digits = 0;
     exp_format = 0;
+    exp_carets = 4;
     trail_minus = 0;
     lead_plus = 0;
     dot_pos = -1;
@@ -102,15 +104,23 @@ static char *format_using(const char *fmt, double value)
         }
 
         if (c == '^') {
-            /* Caret sequence for exponential */
-            if (i + 3 < fmt_len && fmt[i+1] == '^' &&
-                fmt[i+2] == '^' && fmt[i+3] == '^') {
-                exp_format = 1;
-                i += 4;
-                continue;
-            }
-            number_part[pos++] = c;
-            i++;
+            /* D15 : toute sequence de ^ declenche le format exponentiel.
+               L'engine ne reconnaissait que « ^^^^ » exactement ; « ^^ »
+               traversait la mise en forme en clair (« 12.^^ » mesuré).
+               Le GFA-Basic Compendium (doc officielle GFA Systemtechnik,
+               node PRINT USING) definit ^ sans imposer quatre cares :
+               « ^ Specifies the length of the exponent (including the
+               'E+') » et son exemple en emploie TROIS :
+                 PRINT USING "###.##^^^", 16   -> 16.00E+00
+                                            1024 -> 1.02E+03
+               Chiffres de l'exposant = cares - 1 (l'exemple : trois cares
+               -> « E+00 »), minimum 1. Cinq cares -> E+0000, comme
+               l'ancienne sequence « ^^^^ » (E+000) : compatiblite garde. */
+            int run = 0;
+            while (i + run < fmt_len && fmt[i + run] == '^') run++;
+            exp_format = 1;
+            exp_carets = run;
+            i += run;
             continue;
         }
 
@@ -200,6 +210,7 @@ static char *format_using(const char *fmt, double value)
     if (exp_format) {
         char exp_buf[64];
         int exp_val;
+        int exp_digits;
         double mant;
         int mant_sign;
         mant = value;
@@ -211,10 +222,31 @@ static char *format_using(const char *fmt, double value)
             mant = (mant < 0) ? -mant : mant;
             while (mant >= 10.0) { mant /= 10.0; exp_val++; }
             while (mant < 1.0 && mant > 0.0) { mant *= 10.0; exp_val--; }
+            /* Ajustement D15 pour la largeur demandee : « If the number of
+               digits before the decimal point is specified using several
+               # symbols, then the exponent is adjusted to take account of
+               this » — l'exemple officiel le montre : avec « ###.##^^^ »,
+               16 sort « 16.00E+00 » (la mantisse garde ses chiffres
+               d'entier tant qu'ils tiennent dans les #, exposant 0) et
+               1024, trop large, revient a un chiffre : « 1.02E+03 ». */
+            if (exp_val >= 1 && exp_val + 1 <= int_digits) {
+                mant = mant * pow(10.0, (double)exp_val);
+                exp_val = 0;
+            }
         }
         if (mant_sign < 0) mant = -mant;
-        sprintf(exp_buf, "%.*fE%+03d", frac_digits > 0 ? frac_digits : 4,
-                mant, exp_val);
+        exp_digits = exp_carets - 1;
+        if (exp_digits < 1) exp_digits = 1;
+        if (exp_digits > 5) exp_digits = 5;
+        {
+            char exp_sign = (exp_val < 0) ? '-' : '+';
+            unsigned long exp_abs = (exp_val < 0)
+                ? (unsigned long)(-(long)exp_val)
+                : (unsigned long)exp_val;
+            sprintf(exp_buf, "%.*fE%c%0*lu",
+                    frac_digits > 0 ? frac_digits : 4,
+                    mant, exp_sign, exp_digits, exp_abs);
+        }
         result = gfa_str_new(exp_buf);
         if (result == NULL) return NULL;
         return result;
