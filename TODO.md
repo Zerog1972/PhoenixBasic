@@ -69,20 +69,28 @@
    `DRAW(q)`), avec `SETDRAW` rendu réel et la boussole turtle corrigée (D23).
 4. ~~**Décision produit AES**~~ : **tranchée le 2026-12-13 — console +
    framebuffer ANSI.** C1 (AES) et C2 (`ON MENU`) clos par décision : les
-   stubs à valeurs factices sont le contrat documenté. Reste de la Priorité C :
-   `SHEL_*`/`MERGE`, TOS étendu, et trouver une
+   stubs à valeurs factices sont le contrat documenté. Le même soir :
+   tables VDI accessibles par index (`CONTRL(i)`… désucré `DPEEK`/`DPOKE`,
+   **D25** payée en route), `SHEL_FIND`/`READ`/`GET`/`PUT` réellement
+   implantés (`shel_env.c`), **D24** corrigé (adressage vmem masqué, pas
+   pointeur hôte) et **D26 conçu** — plantage latent du tas reproduit sur
+   HEAD, mitigation écrite dans `vmem_shutdown`, reproducteur dans PLAN.
+   Reste de la Priorité C : `SHEL_WRITE`/`MERGE` et les stubs assumés,
+   TOS étendu, et trouver une
    source GFA au passage typé `W:`/`L:` avant d'écrire quoi que ce soit.
 
 Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
-`PROCEDURE` —, D22 — `CALL` absent du parser — ; **D1 retiré : double
-fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
+`PROCEDURE` —, D22 — exécution 68k de `CALL`, hors périmètre —, et **D26
+conçu** — `free()` du bloc vmem qui casse dans `ntdll` quand stdout est un
+fichier, cause racine inconnue, non-libération documentée ; **D1 retiré :
+double fausse alerte**) et les défauts **corrigés** (D7…D9 le 2026-10-19 ; D10, D11, D13,
 D14, D16, D17, D18, D19, D20, puis D2 et D3 le 2026-10-23, les quatre premiers
 ouverts la veille par l'audit « README vs binaire » ; D4, D5, D12, D15, solde de
 D8′, D21, D7′ (forme manuelle + `OFFSET`), la Priorité B et une partie de D6
-le 2026-12-13) sont
+le 2026-12-13, puis D24 le soir même) sont
 détaillés, avec leur preuve d'exécution et leur cause, dans
 [`PLAN.md`](PLAN.md#défauts-connus). Les sondes qui les tiennent
-sont au nombre de **170** (`make probe`, bloquante en CI) — dont deux en mode
+sont au nombre de **169** (`make probe`, bloquante en CI) — dont deux en mode
 `POLLUTION` (seules à voir ce qu'une simple sous-chaîne attendue ne voit pas) et
 plusieurs avec **stdin injecté** (`INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #`,
 et `MAT INPUT` — c'est comme ça que D17 est tombé). `make lint` (549 tokens) bloque en

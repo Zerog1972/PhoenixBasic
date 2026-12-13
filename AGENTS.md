@@ -16,7 +16,10 @@ src/
  │    ├── vm_builtin.c   (opcode OP_CALL_BUILTIN : fonctions intégrées)
  │    ├── vm_statement.c (opcodes instructions : PRINT, fichiers, gfx, MAT…)
  │    ├── vm_internal.h  (contrat VM_ADV/VM_RET0 entre modules VM)
- │    └── vmem.c/h       (mémoire virtuelle 68k — PEEK/POKE)
+ │    ├── vmem.c/h       (mémoire virtuelle 68k — PEEK/POKE ; adresse
+│    │                  masquée sur 1 Mo, jamais pointeur hôte — D24 ;
+│    │                  bloc non libéré à l'arrêt — D26 conçu)
+│    └── shel_env.c/h   (environnement shell hôte — SHEL_FIND/READ/GET/PUT)
  ├── memory/        (memory.c — symboles, tableaux, DATA)
  ├── builtins/      (gfamath.c/h, strings.c/h, matrix.c/h, bit_ops.c/h)
  ├── io/            (files.c/h)
@@ -98,7 +101,7 @@ tests/  (test_*.c, test_*.bas, fatal_stop.bas = fixture de test_fatal.c)
 ```bash
 make          # Compile tout
 make app      # Compile l'émulateur
-make test-all # Toutes les suites : 441 assertions C + 35 programmes BASIC (100 %)
+make test-all # Toutes les suites : 451 assertions C + 36 programmes BASIC (100 %)
 make test-os  # Test os_layer uniquement
 make test-rt  # Test runtime uniquement
 make test-lexer  # Test lexer uniquement
@@ -117,7 +120,7 @@ make test-bas    # Programmes BASIC uniquement
 # Exit 1 des que le document et l'executable divergent,
 # dans un sens comme dans l'autre (forme annoncee cassee ET forme reparee non
 # documentee). Etape BLOQUANTE de la CI.
-make probe        # ou : python tools/probe_features.py — 170 sondes
+make probe        # ou : python tools/probe_features.py — 169 sondes
 make probe-md     # tableau Markdown pour PLAN.md
 make lint         # ou : python tools/check_keywords.py — 549 tokens (classe D10)
 
@@ -140,17 +143,17 @@ make clean    # Nettoie build/
 ## Tests
 
 - **Tests C** dans `tests/test_*.c` — macro `TEST_ASSERT` maison, sans framework
-  externe. Sept suites : `test_os` (102 assertions), `test_rt` (202),
-  `test_lex` (54), `test_par` (23), `test_gfx` (42), `test_print` (13),
-  `test_fatal` (5). Chaque suite rend `Resultat : n/n` : **le nombre
+  externe. Sept suites : `test_os` (102 assertions), `test_rt` (208),
+  `test_lex` (54), `test_par` (23), `test_gfx` (45), `test_print` (13),
+  `test_fatal` (6). Chaque suite rend `Resultat : n/n` : **le nombre
   d'assertions se lit a l'execution**, pas dans le source (un meme appel de
   macro dans une boucle compte plusieurs fois, et un `grep` de lignes compte
   aussi les `#define`)
 - **Tests BASIC** dans `tests/test_*.bas` — programmes .bas avec PRINT. Double
   oracle : code retour 0 **et** absence des marqueurs `KO` / `FAIL` / `ECHEC` dans
   la sortie (sinon une branche d'erreur muette passerait)
-- État : `make test-all` = **lint** + **441 assertions C exécutées** (somme des `n/n`
-  des 7 suites) + **35 programmes BASIC** (`tests/test_*.bas`), 100 % verts
+- État : `make test-all` = **lint** + **451 assertions C exécutées** (somme des `n/n`
+  des 7 suites) + **36 programmes BASIC** (`tests/test_*.bas`), 100 % verts
   (revérifié 2026-12-13). `tests/fatal_stop.bas` est une fixture de `test_fatal.c`,
   **pas** un test de la boucle `.bas` : il explique le « 33 » que portaient
   autrefois ce fichier et `PLAN.md`

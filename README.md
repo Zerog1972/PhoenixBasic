@@ -18,7 +18,7 @@ make          # compiler l'émulateur
 ## Tests
 
 ```bash
-mingw32-make test-all   # 441 assertions C exécutées (7 suites) + 35 programmes BASIC
+mingw32-make test-all   # 451 assertions C exécutées (7 suites) + 36 programmes BASIC
                       # sous MSYS2 : export PATH=/c/Apps/mingw64/bin:$PATH
                       # (sous cmd.exe, seul `mingw32-make` existe)
 ./build/gfabasic tests/test_if.bas   # un programme de test isolé (IF/THEN/ELSE)
@@ -166,7 +166,7 @@ Les mots-clés sont automatiquement mis en majuscules à la saisie.
 | **Matrices** | `MAT a = <constante>` (SET), `MAT b() = a()` (CPY), `MAT b() = TRANS(a())`, `MAT PRINT a()` — valeurs vérifiées à l'exécution. Le reste est **listé en Limitations** (une seule ligne, plutôt qu'une liste non vérifiée) |
 | **Print** | PRINT, PRINT #, PRINT AT(x,y), PRINT USING (formats #, ##.##, **, $$, +, -, virgules — format exposant `^^` implémenté le 2026-12-13, D15), INPUT, LINE INPUT, INPUT #, LINE INPUT #, INKEY$, CLS, LOCATE, LSET/RSET |
 | **Fichiers** | OPEN/CLOSE (I/O/R/A/U), OPENW/CLOSEW, PRINT#/INPUT#, KILL, MKDIR, FILES, EXIST, CHAIN |
-| **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
+| **Mémoire** | PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE (vmem 68k — adresse masquée sur l'espace 1 Mo, jamais un pointeur hôte : **D24** corrigé, big-endian comme le 68000), DATA/READ/RESTORE, MALLOC (partiel), BLOAD/BSAVE (aller-retour vérifié), BGET/BPUT (forme vmem `#n, addr, count` — voir Limitations), FRE/HIMEM |
 | **Graphismes** | Framebuffer ANSI (640×400 → terminal ; 320×200 sur MiNT) : COLOR, SETCOLOR, LINE, ALINE, HLINE, BOX, PBOX, CIRCLE, PCIRCLE, PLOT, POINT/PTST, DRAW (tortue), PELLIPSE, RBOX, SETDRAW, FILL, CLIP, ACLIP, TEXT, ATEXT, ACHAR, MODE, HARDCOPY, GET/PUT, WINDOW, MOUSE, POLYLINE, POLYFILL, POLYMARK, APOLY, CURVE en formes `n, pts&()` et `n, x(), y() [OFFSET x,y]` (manuel, complet depuis 2026-12-13 — D7′ clos) |
 | **Son** | `SOUND ch, freq, dur, vol, env` ✓ ; `BEEP` **nu** ✓ — c'est la signature du cahier §8.18, fréquence et durée relèvent de `SOUND` ; `WAVE canal, env, forme, periode, duree, freq` **rejeté alors que le cahier le spécifie** — voir D12 |
 | **Événements** | ON ERROR, ERROR, ERR, RESUME NEXT, FATAL, PAUSE, DELAY, WAIT ; `EVERY` (périodique) et `AFTER` (une seule fois) **déclenchent bien le `GOSUB`** — corrigé le 2026-10-23 : le timer était armé, le callback jamais enregistré, et rien ne permettait à un callback C de reprendre le fil du bytecode ; `PAUSE` et `DELAY` laissent passer les timers ; `ON BREAK` et `ON KEY GOSUB` parsés sans effet (D13) |
@@ -215,8 +215,8 @@ En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
 boussole turtle corrigée — voir PLAN.md « Sixième passe »), **Priorité C —
 décidée le 2026-12-13 : console + framebuffer ANSI** (AES et `ON MENU` clos
 par décision, les stubs sont le contrat ; accès indexé des tables
-VDI/AES fait (`CONTRL(i)=x` ≡ `DPOKE CONTRL+4,x`, lire le manuel node CONTRL) ;
-reste `SHEL_*`/`MERGE`,
+VDI/AES fait (`CONTRL(i)=x` ≡ `DPOKE CONTRL+4,x`, lire le manuel node CONTRL) et
+`SHEL_FIND`/`READ`/`GET`/`PUT` réels ; reste `SHEL_WRITE`/`MERGE`,
 TOS étendu, et la référence-à-trouver du passage typé `W:`/`L:`), et **2
 défauts ouverts** (solde de D6 —
 périphériques série —, D22 — `CALL` parse et dit non, l'exécution 68k restant
@@ -273,7 +273,7 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | Random I/O (`GET#`/`PUT#`) | Fonctionnel depuis le 2026-10-23 (D3) — voir la ligne `FIELD` ci-dessous |
 | `BGET` / `BPUT` | **Conforme au manuel GFA 3.5** : `BGET #i,adr,cnt` / `BPUT #n,adr,cnt`, la **seule** forme que le manuel connaisse, aller-retour vérifié octet pour octet. **D1 est retiré le 2026-10-23 : double fausse alerte** — la « forme GFA `BGET #n, var` » n'existe pas, et le décalage d'octet non plus. `adr` désigne la mémoire 68k émulée (vmem), comme `PEEK`/`POKE` |
 | `FIELD` | **Multi-champs, aller-retour vérifié** depuis le 2026-10-23 (**D2/D3 corrigés**) : `FIELD #1, 4 AS A$, 4 AS B$` passe, `LSET` justifie à gauche, `RSET` à droite (espaces de comblement), `PUT #n,r` écrit l'enregistrement sur le disque, `GET #n,r` le déballle dans les variables, `RECORD #n,r` replace le curseur. Les numéros d'enregistrement partent de **1**, comme dans le manuel. Seule la seconde forme du manuel, `FIELD #n, num AT(pointeur)` (variables **numériques** dans l'enregistrement), reste hors périmètre |
-| `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT`/`SHEL_FIND`, `MERGE` | Stubs : s'exécutent sans erreur, retour 0 ; `MERGE` est un no-op silencieux. `SHEL_ENVRN` est réel. Depuis le 2026-10-23 ces stubs **dépilent leurs arguments** : `SHEL_FIND` rend 1 avec ou sans argument |
+| `SHEL_FIND`/`SHEL_READ`/`SHEL_GET`/`SHEL_PUT` | **Réels depuis le 2026-12-13** (`src/runtime/shel_env.c`) : `SHEL_FIND` cherche le fichier (trouvé = 1, absent = 0, invariant du manuel) ; `SHEL_READ` remplit commande et paramètres depuis l'argv du processus hôte ; `SHEL_GET`/`SHEL_PUT` lisent/écrivent le tampon interne. Stubs assumés : `SHEL_WRITE`, `SHEL_SLEEP`, `FWATCH`, `REDIR`, `OVL*` ; `MERGE` reste un no-op silencieux. `SHEL_ENVRN` est réel |
 | `EVERY` / `AFTER` | **Fonctionnels depuis le 2026-10-23** (`EVERY` périodique, `AFTER` une seule fois). Deux bornes à connaître : le `GOSUB` est joué **entre deux instructions** — une instruction longue (tri, `MAT`, lecture) se termine d'abord — et l'appel de timer est **jeté** si le handler est déjà empilé 8 fois, pour qu'un `EVERY` court ne fasse pas déborder la pile. `PAUSE` et `DELAY` laissent passer les timers |
 | `WAVE` | **Fonctionnel depuis le 2026-12-13** (`WAVE canal, enveloppe, forme, periode, duree, freq`, cahier §8.18) — l'instruction était lexiquée mais sans handler de parse ; le cas du runtime était inatteignable (D12). `SOUND` fonctionne. `BEEP` **nu** fonctionne et c'est conforme : le §8.18 le définit sans argument |
 | `KEY`, `CONOUTI` | Extensions de l'émulateur, **en instruction seulement** : `KEY n,"chaîne$"`, `CONOUTI "texte"` ; pas de forme fonction (`PRINT KEY(0)`, `PRINT CONOUTI(65)` sont rejetés) et pas de `ON KEY(n)` — le cahier ne définit aucun de ces trois mots, il définit `KEYDEF`/`KEYGET`/`KEYLOOK`/`KEYTEST`. `KEY n,"chaîne$"` charge le tampon d'où `KEYGET` relit les codes ASCII (echo supprimé le 2026-10-23) |

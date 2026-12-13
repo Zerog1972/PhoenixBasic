@@ -6,8 +6,8 @@
 > et en dessous de lui : le code, puis la sortie de `make test-all`.
 >
 > Dernière vérification : **2026-12-13**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
-> Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **441 assertions C**
-> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **170 sondes**,
+> Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **451 assertions C**
+> exécutées + **36 programmes `.bas`**), `make probe` (exit 0, **170 sondes**,
 > 0 écart doc/binaire), `make lint` (exit 0), et `make test-san` (exit 1 pour cause
 > de `libasan` absente — c'est son comportement documenté, jamais observé autrement).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
@@ -72,7 +72,21 @@
 > fautive (`DPOKE 4100,1234`) ne contenait même pas le mot-clé, et cette
 > méprise a coûté de longues investigations — cf. section Défauts connus.
 >
-> Compteur : **2 défauts ouverts** (solde de D6, D22). **D7′ est clos** le
+> Le même soir, la Priorité C perd deux items et le projet un défaut
+> **conçu** : les tables VDI indexées sont suivies de `SHEL_FIND`/`SHEL_READ`/
+> `SHEL_GET`/`SHEL_PUT` **réellement implantés** (`src/runtime/shel_env.c`) et
+> de la correction **D24** (`PEEK($FFFFFE08)` lisait hors du bloc vmem — la
+> conversion adresse‑Atari → pointeur‑hôte n'était pas une émulation). La
+> chasse de D24 a déterré **D26** : un plantage latent du tas **reproduit sur
+> HEAD sans ces travaux** (`PELLIPSE` + stdout redirigé vers fichier → SIGSEGV
+> dans `ntdll!RtlFreeHeap` à la libération du bloc de 1 Mo). Page heap,
+> watchpoint sur l'en‑tête du bloc, page de garde collée après lui : **muet**.
+> Le bloc n'est jamais écrit hors bornes ; cause racine non identifiée.
+> Mitigation **conçue et documentée** : ne pas libérer — le noyau réclame le
+> bloc à la sortie, précédent du framebuffer statique. Récit complet à la
+> « Septième passe », second tableau.
+>
+> Compteur : **2 défauts ouverts** (solde de D6, D22) + **D26 conçu**. **D7′ est clos** le
 > même jour : forme manuelle `n, x(), y()`, bornes 27/28/29 et clause
 > `OFFSET`, chacun tenu par une sonde vérifiée à l'effet (`POINT`). Était 8 au
 > matin : **D12** (`WAVE`) et **D15** (`PRINT USING "^^"`) sont tombés dans
@@ -87,8 +101,8 @@
 ## Vue d'ensemble
 
 ```
-mingw32-make test-all      →  exit 0   (441 assertions C exécutées + 35 programmes .bas)
-python tools/probe_features.py → exit 0   (166 sondes, 0 écart doc/binaire)
+mingw32-make test-all      →  exit 0   (451 assertions C exécutées + 36 programmes .bas)
+python tools/probe_features.py → exit 0   (169 sondes, 0 écart doc/binaire)
 python tools/check_keywords.py → exit 0   (549 tokens, 0 token câblé jamais lexé)
 ```
 
@@ -102,8 +116,8 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths, chaînes (31), bits (8), MAT (**14 formes du cahier justes + XCPY/scalaire depuis 2026-12-13**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
-| 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
-| 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. C3 : **accès indexé des tables fait** (équivalence du manuel, D25 payée en route) — la forme `CONTRL ct(), 0` n'existe pas au manuel et reste `MANquant`. Reste : `SHEL_*`/`MERGE`, TOS étendu, et la référence-à-trouver du passage typé C7 |
+| 🔴 Défauts | **2 ouverts** + **D26 conçu** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. C3 : **accès indexé des tables fait** (équivalence du manuel, D25 payée en route) — la forme `CONTRL ct(), 0` n'existe pas au manuel et reste `MANquant`. C5 (`SHEL_*`) : **fait le soir même** pour `FIND`/`READ`/`GET`/`PUT` (implantations réelles, `shel_env.c`) — restent les stubs assumés `SHEL_WRITE`/`SLEEP`/`FWATCH`/`REDIR`/`OVL*` et `MERGE`. Reste aussi TOS étendu et la référence-à-trouver du passage typé C7 |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
 > (GFA), tout indice hors bornes lève l'**erreur 16** en lecture comme en écriture,
@@ -138,7 +152,7 @@ mingw32-make probe-md                             # tableau prêt à coller dans
 mingw32-make test-san
 ```
 
-**État 2026-12-13 : 166 sondes, 166 cohérentes, 0 écart → exit 0**, et `make lint`
+**État 2026-12-14 : 169 sondes, 169 cohérentes, 0 écart → exit 0**, et `make lint`
 (549 tokens) → exit 0. La sonde est
 **bloquante** en CI (job `windows-mingw`, étape `make probe`) : une fonction annoncée
 qui cesserait de se comporter comme l'annonce ce document fait échouer la construction.
@@ -267,6 +281,11 @@ DIR$, DFREE, FSFIRST/FSNEXT/FNAME/FATTR — `tests/test_file.bas`, `test_fsfirst
 ### Mémoire
 vmem 68k big-endian : PEEK/POKE/DPEEK/DPOKE/LPEEK/LPOKE/SPOKE/SDPOKE/SLPOKE,
 `BYTE{}/CARD{}/WORD{}/LONG{}/SINGLE{}/DOUBLE{}`, HIMEM, DATA/READ/RESTORE, MALLOC (partiel).
+L'adressage est un **masque sur l'espace 1 Mo** (`addr & (VMEM_SIZE-1)`), jamais
+une conversion adresse→pointeur hôte (**D24**, corrigé 2026-12-13 ; deux faits
+épinglés par `tests/test_rt.c` : big-endian comme le 68000, masque sur 20 bits —
+`$FFFFFE08` se replie en `$00FFFFE08`). Le bloc n'est **pas libéré** à l'arrêt
+(**D26** conçu — voir Septième passe).
 
 ### Graphismes (framebuffer ANSI, pas de SDL2)
 
@@ -594,6 +613,24 @@ flux** (switch, chute, chaîne de `case`), pas qu'il a cassé la sémantique de
 la ligne. Trois reproductions successives sur des bancs d'essai différents
 n'auraient rien donné : le banc d'essai était juste.
 
+#### Septième passe, second tableau — `SHEL_*` réels, **D24**, et **D26** conçu
+
+`SHEL_FIND` cherche réellement le fichier (trouvé = 1, absent = 0 — l'invariant
+du manuel, plus une valeur de stub) ; `SHEL_READ` remplit commande et paramètres
+depuis l'arène du shell (`shel_env.c`, alimentée par l'argv du vrai processus) ;
+`SHEL_GET`/`SHEL_PUT` lisent et écrivent le tampon interne. `SHEL_WRITE`,
+`SHEL_SLEEP`, `FWATCH`, `REDIR`, `OVL*` restent des stubs documentés. Les sondes
+`SHEL_FIND` sont devenues **auto‑suffisantes** : le programme de test crée son
+fichier (`OPEN`/`KILL`), la valeur testée ne dépend donc plus de l'hôte.
+
+| Constat | Leçon |
+|---------|-------|
+| **D24** : `PEEK($FFFFFE08)` plantait — l'implémentation convertissait l'adresse en pointeur hôte au lieu de masquer | la correction réelle était déjà posée (`vmem_wrap`) mais **les tests qui devaient la prouver n'avaient jamais été insérés** (le script d'insertion avait échoué sur un `
+` dans une chaîne C, avalé par un `&&` dont la commande précédente était morte). Épinglés cette fois par les **vrais noms d'API** (`vmem_read_card`, pas `vmem_peek`) : deux erreurs de sémantique découvertes à l'exécution, que le test « écrit de tête » aurait cachées — `vmem` est **big-endian** (comme le 68000) et le masque est `VMEM_SIZE-1` = **20 bits** |
+| Le plantage qui a occupé la soirée n'était **pas D24** : il se reproduisait avec le binaire HEAD pur | un crash *apparu après tes modifications* doit d'abord être **essayé sur HEAD** ; ici HEAD craquait pareil (`PELLIPSE` → stdout fichier) et la semaine de soupçons sur `shel_env.c` (le lien seul « suffisait ») reposait sur un banc où le comparant n'existait pas |
+| `test_os` n'affichait pas la ligne `Resultat : n/n` que l'outillage compte ; les totaux documentés (441) derivaient du grep d'un autre fichier | le **compte d'assertions se lit à l'exécution**, suite par suite : 451 réelles (os 102, rt 208, lex 54, par 23, gfx 45, print 13, fatal 6) + **36** programmes `.bas` (le « 33 » que charriaient les docs était le compteur *interne* d'un `.bas`, pas le nombre de programmes) |
+| **D26 conçu** : le `free()` du bloc vmem casse dans `ntdll!RtlFreeHeap` **seulement quand stdout est un fichier** ; pipe et NUL jamais. Muet à la page heap, au watchpoint d'en‑tête, à la page de garde après le bloc | la mitigation n'est pas la cause trouvée : un écraseur écrit **via une valeur** (pas une adresse connue), hors de portée des watchpoints posés. Ne pas libérer un bloc de la durée de vie du processus est **sûr** et déjà la convention du framebuffer de ce fichier. Le défaut reste **ouvert à l'investigation** (reproducteur : `PELLIPSE 200,200,30,20` → stdout fichier), la cicatrice est écrite dans `vmem_shutdown` |
+
 ### D8' en détail : `MAT` forme par forme
 
 Audit du 2026-10-20. Chaque ligne a été **exécutée** avec `DIM a(1,1)` / `DIM b(1,1)`
@@ -786,7 +823,7 @@ d'instruction `WAVE`) →
 | **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ✅ **accès indexé fait le 2026-12-13** : `CONTRL(i)`, `INTIN(i)`, `INTOUT(i)`, `PTSIN(i)`, `PTSOUT(i)`, `GINTIN(i)`, `GINTOUT(i)` en lecture ET en écriture, désucrés `DPEEK`/`DPOKE(base+2*i)` — équivalence exacte du node CONTRL, parité vérifiée à l'effet sur la même case (3 sondes). Les mots nus rendent l'adresse de table ; les blocs mémoire sont la vmem (`PEEK`/`DPOKE` y ont accès) | La forme `CONTRL ct(), 0` de l'audit **n'existe pas au manuel** : reste `MANquant` avec message d'erreur plutôt que no-op. `WORK_OUT` nu : adresse factice, hors indexation (le manuel ne l'indexe pas) |
 | **C4** | **MAT** | ✅ **clos le 2026-12-13** : les 14 formes du cahier §11.2 sont justes et sondées (`ADD`/`SUB`/`MUL`/`DET`/`RANG`/`NORM`/`INV`/`READ`/`BASE`/…), plus `XCPY` selon le manuel et le produit scalaire ; `ABS(matrice)`, forme hors cahier, est refusée explicitement | Rien |
 | **C5** | **Fichiers random** `FIELD`/`GET#`/`PUT#`/`LSET`/`RSET`/`RECORD` | ✅ **fait le 2026-10-23** : table de champs par canal, buffer à la taille de l'enregistrement, `LSET`/`RSET` justifiés, `RECORD #n,r`, numérotation 1-based | La forme `FIELD #n, num AT(pointeur)` du manuel (variables numériques dans l'enregistrement) reste hors périmètre |
-| **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ✅ **D14 corrigé le 2026-10-23** : les stubs dépilent `argc_call` — `SHEL_FIND` rend 1 avec ou sans argument. ⏳ `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT` retournent 0, `MERGE` est **no-op silencieux** | `SHEL_READ` (cmdline hôte), `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
+| **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ✅ **D14 corrigé le 2026-10-23** (dépilation `argc_call`) puis **réellement implanté le 2026-12-13** : `SHEL_FIND` cherche le fichier (1/0, invariant du manuel), `SHEL_READ` remplit commande+paramètres depuis l'argv du processus hôte (`shel_env.c`), `SHEL_GET`/`SHEL_PUT` lisent/écrivent le tampon interne. ⏳ restent stubs : `SHEL_WRITE`, `SHEL_SLEEP`, `FWATCH`, `REDIR`, `OVL*` ; `MERGE` est **no-op silencieux** | `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
 | **C7** | **`W:` / `L:`** | ✅ **la forme du manuel est faite le 2026-12-13** : préfixes `L:`/`W:` en argument d'appel système (`XBIOS(5,L:x,…)`), sondées D6. ⏳ le passage typé **par référence** de `PROCEDURE` (`W:incw(x)`) reste sans effet — mais le manuel ne documente `L:`/`W:` **que** pour les appels système et `CALL` : cette attente n'a pas de source | Avant d'écrire du code : **trouver la référence** GFA qui définit ce passage (règle AGENTS : citer avant d'ouvrir). À défaut, clore comme « hors manuel » et retirer la sonde C7 de l'attente |
 | **C8** | **TOS** (GEMDOS/BIOS/XBIOS étendu) | ✅ **26 appels GEMDOS réels** dans `tos.c` (+ 5 BIOS, + 8 XBIOS), `GEMDOS()/BIOS()/XBIOS()` émis. ⏳ le reste de la table → `-32` (EINVFN) | `Fgetdta/Fsetdta/Fsfirst/Fsnext`, XBIOS `Setscreen/Setpalette`, `Pexec` (optionnel) |
 
@@ -827,7 +864,7 @@ revérifiable fait aussi partie du produit.
 |---|---|---|
 | `.gitattributes` | ✅ ajouté le 2026-10-20 (`ded6fab`) | LF dans l'index **et** dans l'arbre de travail, CRLF seulement pour `.bat`/`.cmd`/`.PRJ` (les trois `.bat` du dépôt utilisent des étiquettes + `GOTO`, cas où `cmd.exe` est sensible au LF). Aucun blob n'a bougé : le dépôt était déjà 100 % LF, seules les copies de travail étaient en CRLF. |
 | `-MMD -MP` (`DEPFLAGS`) | ✅ | Les dépendances d'en-têtes sont générées par le compilateur. Avant : toute règle objet dépendait de `$(wildcard src/*/*.h)`, donc toucher `gfx.h` recompilait les **20** modules de `SRCS` ; aujourd'hui 5 fichiers pour `gfx.h` (`gfx.c`, `main.c`, `runtime.c`, `vm_builtin.c`, `vm_statement.c`) et **7** pour `runtime.h`. Variable séparée de `CFLAGS` parce que la CI passe `CFLAGS=...` en ligne de commande, ce qui annule tout `+=` du Makefile. |
-| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **166 sondes** au 2026-12-13 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
+| `make probe` / `make probe-md` | ✅ | Enveloppe de `tools/probe_features.py` (construit l'exécutable avant). **169 sondes** au 2026-12-14 ; statuts `OK` / `VALUE` / `POLLUTION` / `PARSE` / `RUNTIME` / `CRASH` / `TIMEOUT`. Une sonde peut **interdire une émission** (6ᵉ élément — seul mode qui voie une pollution comme l'écho de `KEY n,s$`) et **injecter stdin** (7ᵉ élément : c'est ce qui prouve `INPUT`, `LINE INPUT`, `INPUT #`, `LINE INPUT #` et révèle D17). |
 | `make lint` | ✅ | Enveloppe de `tools/check_keywords.py` : **549 tokens**, aucun `TOK_*` câblé dans `parser.c`/`vm_builtin.c` sans entrée dans `keywords.c` — la classe exacte de **D10**. La dette assumée est dans `ALLOWLIST`, une raison par entrée. Intégré à `make test-all` et à la CI. |
 | `make test-san` | ✅ écrit, ⚠️ **inexécutable sur ce poste** | Suite `.bas` rejouée sous ASan + UBSan, via `APP_RUN` (même boucle, même double oracle). La chaîne d'outils locale — MinGW-w64 GCC 16.1 — **ne fournit ni `libasan` ni `libubsan`** (`ld: cannot find -lasan`) : la cible le détecte avec `-print-file-name` et rend 1 avec `pacman -S mingw-w64-x86_64-libasan mingw-w64-x86_64-libubsan`, au lieu d'un succès muet. |
 | `APP_RUN` | ✅ | Binaire exécuté par les recettes de test ; `test-san` le remplace par la version instrumentée, donc les deux modes partagent exactement le même oracle. |
