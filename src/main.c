@@ -20,6 +20,7 @@
 #include "codegen.h"
 #include "runtime.h"
 #include "vmem.h"
+#include "shel_env.h"
 #include "gfx.h"
 
 /* ------------------------------------------------------------------ */
@@ -906,6 +907,11 @@ int main(int argc, char *argv[])
         filename = argv[argc - 1];
         printf("GFA Basic 3.5 Emulator\n");
         printf("Loading %s...\n", filename);
+
+        /* SHEL_READ (manuel, node « SHEL_READ ») : le programme « est
+           invoque par » ce fichier. Le contexte shell est arme ici ;
+           le mode interactif garde la valeur par defaut « CON ». */
+        shel_env_set_command(filename);
 
         source = load_file(filename);
         if (source == NULL) {

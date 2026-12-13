@@ -161,6 +161,7 @@ void gfa_runtime_set_chain_fn(gfa_runtime *rt, int (*fn)(const char *path))
     rt->chain_fn = fn;
 }
 
+
 void gfa_runtime_shutdown(gfa_runtime *rt)
 {
     if (rt == NULL) return;
@@ -477,6 +478,13 @@ static int execute_instruction(gfa_runtime *rt)
 
         case OP_PUSH_CONST:
             gfa_value_push_float(rt, inst->operand.float_val);
+            break;
+
+        case OP_PUSH_VARREF:
+            /* Adresse de variable pour les sorties SHEL_* (voir la
+               definition de l'opcode) ; valeur nu, pas de copie : le
+               destinataire ne fait que lire ecrire la variable. */
+            gfa_value_push_addr(rt, inst->operand.ptr_val);
             break;
 
         case OP_PUSH_VAR:

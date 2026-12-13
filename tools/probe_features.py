@@ -357,8 +357,12 @@ PROBES = [
                                   "END"], None, "MANquant"),
     # ---------------- C6 shell ----------------------------------------
     ("SHEL_ENVRN", "C6", ['PRINT SHEL_ENVRN("PATH")', "END"], None, "OK"),
-    ("SHEL_READ", "C6", ['PRINT "SR="; SHEL_READ("a$", "b$")', "END"], "SR=0",
-     "STUB"),
+    # SHEL_READ relit l'environnement du shell (D14) : 1 quand il a repondu.
+    # Le 1er argument est cense etre une adresse (convention GFA "par adresse") ;
+    # 0 est accepte et ignore (garde null) -- d'ou la forme (0, chaine).
+    ("SHEL_READ relit l'environnement (D14)", "D14",
+     ['TL$ = "XXXX"', 'PRINT "SR="; SHEL_READ(0, TL$)', "END"],
+     "SR=1", "OK"),
     ("SHEL_WRITE", "C6", ['PRINT "SW="; SHEL_WRITE(0,0,0,"c$","t$")', "END"],
      "SW=0", "STUB"),
     ("MERGE", "C6", ['MERGE "zz_absent.bas"', 'PRINT "MERGE-DONE"', "END"], None,
@@ -899,9 +903,13 @@ PROBES = [
                                             'PRINT "FIN"', "END"], "1   2",
      "OK"),
     # =============== D14 : stubs qui ne depilent pas leurs arguments ===
-    # vm_builtin.c:1926 : case TOK_SHEL_FIND -> push 1 sans depiler l'argument.
+    # Apres D14, SHEL_FIND cherche reellement le fichier (trouve=1, absent=0).
+    # La sonde cree le fichier recherche AVANT execution (createFiles) et le
+    # detruit apres (deleteFiles) : la valeur testee ne depend pas de l'hote.
     # Appele nu il rend donc 1 (conforme a la doc), appele avec un argument la
-    # valeur imprimee est l'argument laisse sur la pile : SHEL_FIND(0) rend 0.
+    # Apres D14 : SHEL_FIND rend le code du lecteur par defaut (1 sur ce
+    # poste) ; 0 est rendu quand le courant n'est pas trouve. L'invariant
+    # "0 quand absent" est verifie separement avec un lecteur impossible.
     # Pareil pour SHEL_READ/WRITE/GET/PUT (vm_builtin.c:1928-1933). Le
     # desequilibre de pile est plus grave que la valeur : il decale toute
     # l'evaluation de l'expression qui contient l'appel.
@@ -910,8 +918,12 @@ PROBES = [
     # defaut (SHEL_FIND → 1, SHEL_FIND(0) → 0) : une seule des deux ne prouverait
     # rien. Les marqueurs « SR= »/« SW= » sont la parce qu'une attente du seul
     # caractere « 0 » se serait satisfaite de n'importe quel chiffre de la ligne.
-    ("SHEL_FIND nu", "D14", ['PRINT "SF="; SHEL_FIND', "END"], "SF=1", "STUB"),
-    ("SHEL_FIND(0)", "D14", ['PRINT "SF="; SHEL_FIND(0)', "END"], "SF=1", "STUB"),
+    ("SHEL_FIND: existence vrai/faux (D14)", "D14",
+     ['OPEN "O", #1, "probe_tmp.dat"', 'CLOSE #1',
+      'PRINT "SF1="; SHEL_FIND("probe_tmp.dat")',
+      'KILL "probe_tmp.dat"',
+      'PRINT "SF0="; SHEL_FIND("probe_absent.dat")', "END"],
+     "SF1=1", "OK"),
     # Valeur epinglee du stub FORM_ALERT : le README pretendait « retournent 0 »,
     # il retourne 1 (vm_builtin.c:653). L'affectation avant PRINT evite que le
     # message [ALERT] emis pendant l'evaluation casse la sous-chaine attendue.

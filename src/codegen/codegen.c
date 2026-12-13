@@ -1667,8 +1667,31 @@ static void cg_call(codegen_ctx *ctx, ast_node *node)
     int i;
     if (!node) return;
     if (node->args) {
-        for (i = 0; i < node->arg_count; i++)
-            cg_expression(ctx, node->args[i]);
+        /* Sorties par variable des SHEL_* (manuel) : « SHEL_READ(cmd$,
+           tail$) » et « SHEL_GET(num,x$) » REMPLISSENT leurs arguments
+           chaine. Un identifiant en position de sortie est pousse par
+           ADRESSE (OP_PUSH_VARREF) ; toute autre expression garde le
+           chemin valeur — l'affectation y serait perdue, comme sur un
+           vrai GFA qui y ecrirait une constante. */
+        int is_shel_read = (!node->has_ident &&
+                            (int)node->value.int_val == (int)TOK_SHEL_READ);
+        int is_shel_get  = (!node->has_ident &&
+                            (int)node->value.int_val == (int)TOK_SHEL_GET);
+        for (i = 0; i < node->arg_count; i++) {
+            ast_node *a = node->args[i];
+            int out_slot = (is_shel_read && i < 2) ||
+                           (is_shel_get  && i == 1);
+            if (out_slot && a != NULL && a->type == AST_ASSIGN &&
+                a->has_ident && a->value.ident != NULL &&
+                a->left == NULL) {
+                gfa_variable *vref = cg_resolve_var(ctx, a->value.ident);
+                int vi;
+                vi = cg_emit_ptr(ctx, OP_PUSH_VARREF, (void *)vref);
+                (void)vi;
+            } else {
+                cg_expression(ctx, a);
+            }
+        }
     }
     if (node->has_ident && node->value.ident) {
         /* Fonction utilisateur (DEF FN / PROCEDURE) ou acces tableau */

@@ -340,6 +340,14 @@ typedef enum {
                                perimetre des formes remplies, manuel)        */
     OP_POLY_GFX2    = 212,  /* D7' : pile [y$][x$][n], mode dans operand2 —
                                forme du manuel « POLYLINE n, x(), y() »      */
+    OP_PUSH_VARREF  = 214,  /* Empile l'ADRESSE de la variable (valeur
+                               GFA_VAL_ADDRESS) — seuls les SHEL_* dont le
+                               manuel definit une sortie par variable
+                               (SHEL_READ, SHEL_GET) en emettent : le VM
+                               écrit la chaine résultat DANS la variable.
+                               Un identifiant ordinaire pousse sa VALEUR ;
+                               confondre les deux donnerait une variable
+                               toujours vide — et silencieuse.            */
     OP_CALL_MCODE   = 213,  /* D22 : CALL addr(args) — args depiles, puis
                                erreur 9 (not implemented) : l'hote n'a pas
                                de coeur 68k. L'enonce est parse et dit non,

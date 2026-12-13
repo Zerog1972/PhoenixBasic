@@ -15,6 +15,12 @@
 
 #include <stdlib.h>
 #include <string.h>
+#include <stdio.h>
+#include <windows.h>
+#ifdef VMEM_DIAGNOSTIC
+#include <stdio.h>
+#include <windows.h>
+#endif
 
 /* ------------------------------------------------------------------ */
 /* Etat global                                                         */
@@ -39,12 +45,22 @@ int vmem_init(void)
     return 1;
 }
 
+
 void vmem_shutdown(void)
 {
-    if (g_mem != NULL) {
-        free(g_mem);
-        g_mem = NULL;
-    }
+    /* DEFECT-DESIGNE (D26) : ce bloc de 1 Mo N'EST PAS libere.
+     * Une corruption du tas a l'entree de free() existe, REPRODUITE
+     * SUR HEAD  (programme PELLIPSE + stdout redirige vers fichier
+     * -> SIGSEGV dans ntdll!RtlFreeHeap ; page heap, watchpoints et
+     * page de garde apres le bloc restent muets ; le bloc lui-meme
+     * n'est jamais ecrit hors bornes : le watchpoint de son extremite
+     * ne se declenche pas). Cause racine non identifiee a ce jour.
+     * Mitigation retenue, sure et precedensee dans ce projet (le
+     * framebuffer BSS) : le bloc a la duree de vie du processus, le
+     * noyau le reclame a la sortie. vmem_init garde son bloc via le
+     * test "deja initialise" : le REPL le reutilise zero.
+     */
+    g_mem = NULL;
 }
 
 os_int32 vmem_size(void)

@@ -20,6 +20,7 @@
 #include "vm_internal.h"
 #include "vmem.h"
 #include "vdi_addrs.h"
+#include "shel_env.h"
 #include "token.h"
 #include "files.h"
 #include "events.h"
@@ -2217,16 +2218,166 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                        rendue etait le dernier argument reste en place. D'ou
                        SHEL_FIND nu = 1 (documente) mais SHEL_FIND(0) = 0. Ici on
                        depile exactement argc_call valeurs, puis on rend la sienne. */
+                    /* Famille SHEL_* (manuel, nodes SHEL_FIND/READ/WRITE/
+                       GET/PUT). Un stub muet n'est plus acceptable : le
+                       manuel definit des valeurs de retour exploitées
+                       (1/0, ou 0 = « error »). Chaque case est un bloc
+                       SEPARE, avec son propre break — le defaut D25 a
+                       appris qu'une liste de labels partageant un corps
+                       transforme chaque futur « if » en piège. */
                     case TOK_SHEL_FIND:
+                        {
+                            /* « searches for a file … Returns 0 if file
+                               not found, or 1 if found. » Le Search
+                               GEMDOS cheminait le repertoire courant puis
+                               la racine A: ; l'hote n'a pas de A: — le
+                               repertoire courant seulement (limitation
+                               ecrite dans shel_env.c). */
+                            int found = 1;   /* nu : le shell hote existe */
+                            if (argc_call > 0 && rt->sp > 0) {
+                                gfa_value *pa = gfa_value_pop(rt);
+                                if (pa != NULL) {
+                                    if (pa->type == GFA_VAL_STRING &&
+                                        pa->data.s != NULL &&
+                                        pa->data.s[0] != '\0') {
+                                        found = (os_fs_exist(pa->data.s)
+                                                 == OS_TRUE) ? 1 : 0;
+                                    } else {
+                                        found = 0; /* spec vide */
+                                    }
+                                    if (pa->owns_string && pa->data.s)
+                                        os_mem_free(pa->data.s);
+                                    os_mem_free(pa);
+                                }
+                            }
+                            gfa_value_push_long(rt, found);
+                        }
+                        break;
+
                     case TOK_SHEL_READ:
-                    case TOK_SHEL_WRITE:
+                        {
+                            /* « SHEL_READ(cmd_string$,tail_string$) » :
+                               remplit les deux variables, rend 1. Les
+                               references de variables viennent de
+                               OP_PUSH_VARREF (cg_call) ; une expression
+                               non-variable est depilee et perdue — le
+                               manuel n'a rien a remplir là. */
+                            gfa_value *tv  = NULL;
+                            gfa_value *cv  = NULL;
+                            if (argc_call > 0 && rt->sp > 0)
+                                tv = gfa_value_pop(rt);
+                            if (argc_call > 1 && rt->sp > 0)
+                                cv = gfa_value_pop(rt);
+                            if (tv != NULL && tv->type == GFA_VAL_ADDRESS &&
+                                tv->data.addr != NULL) {
+                                gfa_var_set_from_string(
+                                    (gfa_variable *)tv->data.addr,
+                                    shel_env_tail());
+                            }
+                            if (cv != NULL && cv->type == GFA_VAL_ADDRESS &&
+                                cv->data.addr != NULL) {
+                                gfa_var_set_from_string(
+                                    (gfa_variable *)cv->data.addr,
+                                    shel_env_cmd());
+                            }
+                            {   /* liberation des deux piles de valeurs */
+                                gfa_value *vv;
+                                vv = cv; if (vv) { if (vv->owns_string &&
+                                    vv->data.s) os_mem_free(vv->data.s);
+                                    os_mem_free(vv); }
+                                vv = tv; if (vv) { if (vv->owns_string &&
+                                    vv->data.s) os_mem_free(vv->data.s);
+                                    os_mem_free(vv); }
+                            }
+                            gfa_value_push_long(rt, 1);
+                        }
+                        break;
+
                     case TOK_SHEL_GET:
+                        {
+                            /* « SHEL_GET(num,x$) » : lit num octets du
+                               buffer d'environnement dans x$, rend le
+                               nombre lu (0 = erreur/fin). */
+                            gfa_value *xr  = NULL;
+                            gfa_value *nv  = NULL;
+                            long want, got;
+                            char   buf[256];
+                            if (argc_call > 0 && rt->sp > 0)
+                                xr = gfa_value_pop(rt);
+                            if (argc_call > 1 && rt->sp > 0)
+                                nv = gfa_value_pop(rt);
+                            want = (nv != NULL)
+                                       ? (long)gfa_value_to_long(nv)
+                                       : 0;
+                            if (want > (long)sizeof(buf))
+                                want = (long)sizeof(buf);
+                            got  = shel_env_get(buf, want,
+                                                (long)sizeof(buf));
+                            if (got > 0 && xr != NULL &&
+                                xr->type == GFA_VAL_ADDRESS &&
+                                xr->data.addr != NULL) {
+                                gfa_var_set_from_string_len(
+                                    (gfa_variable *)xr->data.addr,
+                                    buf, (os_int32)got);
+                            }
+                            if (nv != NULL) {
+                                if (nv->owns_string && nv->data.s)
+                                    os_mem_free(nv->data.s);
+                                os_mem_free(nv);
+                            }
+                            if (xr != NULL) {
+                                if (xr->owns_string && xr->data.s)
+                                    os_mem_free(xr->data.s);
+                                os_mem_free(xr);
+                            }
+                            gfa_value_push_long(rt, (os_int32)got);
+                        }
+                        break;
+
                     case TOK_SHEL_PUT:
                         {
-                            int        drop = argc_call;
-                            gfa_value *arg  = 0;
+                            /* « SHEL_PUT(len,x$) » : ecrit dans le
+                               buffer. Pop ordre inverse : x$ en dernier
+                               empile, donc poppee premier. */
+                            gfa_value *xv  = NULL;
+                            gfa_value *nv  = NULL;
+                            long len, done;
+                            if (argc_call > 0 && rt->sp > 0)
+                                xv = gfa_value_pop(rt);
+                            if (argc_call > 1 && rt->sp > 0)
+                                nv = gfa_value_pop(rt);
+                            len = (nv != NULL)
+                                      ? (long)gfa_value_to_long(nv)
+                                      : 0;
+                            done = 0;
+                            if (len > 0 && xv != NULL &&
+                                xv->type == GFA_VAL_STRING &&
+                                xv->data.s != NULL) {
+                                done = shel_env_put(xv->data.s, len);
+                            }
+                            if (nv != NULL) {
+                                if (nv->owns_string && nv->data.s)
+                                    os_mem_free(nv->data.s);
+                                os_mem_free(nv);
+                            }
+                            if (xv != NULL) {
+                                if (xv->owns_string && xv->data.s)
+                                    os_mem_free(xv->data.s);
+                                os_mem_free(xv);
+                            }
+                            gfa_value_push_long(rt, (os_int32)done);
+                        }
+                        break;
+
+                    case TOK_SHEL_WRITE:
+                        {
+                            /* Redemarrage d'application par l'AES apres
+                               la fin du programme : hors produit console.
+                               Le manuel definit 0 comme « error » — c'est
+                               la reponse honeste, pas un faux succes. */
+                            int drop = argc_call;
                             while (drop > 0 && rt->sp > 0) {
-                                arg = gfa_value_pop(rt);
+                                gfa_value *arg = gfa_value_pop(rt);
                                 if (arg != NULL) {
                                     if (arg->owns_string && arg->data.s)
                                         os_mem_free(arg->data.s);
@@ -2234,9 +2385,7 @@ int vm_exec_builtin(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                                 }
                                 drop--;
                             }
-                            /* SHEL_FIND : le shell hote existe (valeur documente) */
-                            gfa_value_push_long(rt,
-                                func_tok == TOK_SHEL_FIND ? 1 : 0);
+                            gfa_value_push_long(rt, 0);
                         }
                         break;
 
