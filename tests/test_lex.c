@@ -118,6 +118,49 @@ static void test_abbreviations(void)
     gfa_lexer_free(lex);
 }
 
+static void test_peek_cursor(void)
+{
+    gfa_lexer *lex;
+
+    printf("\n--- Peek : le curseur ne rembobine pas (D21) ---\n");
+
+    /* Defaut D21 (corrige le 2026-12-13) : gfa_lexer_peek_token
+       remettaient pos/line/column a leur valeur d avant le scan du
+       token peeke ; or la branche has_peek de gfa_lexer_next adopte
+       ce token SANS le re-scanner : le scan suivant emettait donc le
+       token peeke UNE SECONDE FOIS (« 3 * b( ) » rendait b, b, ( ).
+       Le peek ne doit restaurer que le token courant, jamais le
+       curseur. */
+    lex = gfa_lexer_init("3 * b( ) zz");
+    TEST(gfa_lexer_next(lex) == TOK_INTEGER, "peek: '3'");
+    TEST(gfa_lexer_next(lex) == TOK_STAR, "peek: '*'");
+    TEST(gfa_lexer_peek_token(lex) == TOK_IDENTIFIER, "peek voit 'b'");
+    TEST(gfa_lexer_current_token(lex) == TOK_STAR,
+         "peek ne deplace pas le courant");
+    TEST(gfa_lexer_next(lex) == TOK_IDENTIFIER, "consommation du peek");
+    TEST(lex->current.value.ident_name != NULL &&
+         strcmp(lex->current.value.ident_name, "b") == 0,
+         "le peek consomme est 'b'");
+    TEST(gfa_lexer_next(lex) == TOK_LPAREN,
+         "apres le peek : ( et non b duplique");
+    TEST(gfa_lexer_next(lex) == TOK_RPAREN, "apres le peek : )");
+    TEST(gfa_lexer_next(lex) == TOK_IDENTIFIER, "apres le peek : zz");
+    gfa_lexer_free(lex);
+
+    /* Deuxieme face : peek non consomme (STR$(v1) rendait ) deux fois).
+       Noms d'identifiants sans collision d'abreviation mot-cle : le
+       lexer etend les prefixes uniques par default (« f » deviendrait
+       FOR, « x » la fonction X). */
+    lex = gfa_lexer_init("STR$(v1) zz");
+    TEST(gfa_lexer_next(lex) == TOK_STR_TOK, "peek2: STR$");
+    TEST(gfa_lexer_next(lex) == TOK_LPAREN, "peek2: (");
+    TEST(gfa_lexer_next(lex) == TOK_IDENTIFIER, "peek2: v1");
+    TEST(gfa_lexer_peek_token(lex) == TOK_RPAREN, "peek2 voit )");
+    TEST(gfa_lexer_next(lex) == TOK_RPAREN, "peek2 consomme )");
+    TEST(gfa_lexer_next(lex) == TOK_IDENTIFIER, "peek2: zz et non ) duplique");
+    gfa_lexer_free(lex);
+}
+
 static void test_keyword_lookup(void)
 {
     printf("\n--- Keyword lookup ---\n");
@@ -142,6 +185,7 @@ int main(void)
     test_comments();
     test_identifiers();
     test_abbreviations();
+    test_peek_cursor();
     test_keyword_lookup();
 
     printf("\n========================================\n");
