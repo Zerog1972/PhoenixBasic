@@ -6,6 +6,7 @@
 #include "runtime.h"
 #include "token.h"
 #include "tos.h"
+#include "gfx.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -26,6 +27,46 @@ static int g_tests_failed = 0;
 } while(0)
 
 #define TOLERANCE 0.0001
+
+/* ------------------------------------------------------------------ */
+/* BOUNDARY n (B-4, vsf_perimeter)                                     */
+/* ------------------------------------------------------------------ */
+
+static void test_boundary(void)
+{
+    gfa_runtime *rt;
+    gfa_bytecode *bc;
+
+    printf("\n--- BOUNDARY (perimetre des formes remplies) ---\n");
+
+    /* Defaut VDI 104 : le perimetre se dessine. */
+    TEST_ASSERT(gfx_boundary_get() == 1, "BOUNDARY : defaut = dessine");
+
+    /* BOUNDARY 0 : pas de bordure. */
+    rt = gfa_runtime_init();
+    bc = gfa_bytecode_create();
+    /* OP_PUSH_CONST lit operand.float_val : emit_int y écrirait un int
+       dans l'union et le dépilage rendrait un dénormal lu comme 0. */
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 0.0);
+    gfa_bytecode_emit(bc, OP_BOUNDARY_GFX);
+    gfa_bytecode_emit(bc, OP_END);
+    gfa_runtime_load(rt, bc);
+    gfa_runtime_execute(rt);
+    TEST_ASSERT(gfx_boundary_get() == 0, "BOUNDARY 0 eteint le perimetre");
+    gfa_runtime_shutdown(rt);
+
+    /* BOUNDARY non nul : le perimetre revient (manuel : « n - non zero =
+       border », pas seulement 1). */
+    rt = gfa_runtime_init();
+    bc = gfa_bytecode_create();
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 7.0);
+    gfa_bytecode_emit(bc, OP_BOUNDARY_GFX);
+    gfa_bytecode_emit(bc, OP_END);
+    gfa_runtime_load(rt, bc);
+    gfa_runtime_execute(rt);
+    TEST_ASSERT(gfx_boundary_get() == 1, "BOUNDARY 7 rallume le perimetre");
+    gfa_runtime_shutdown(rt);
+}
 
 /* ------------------------------------------------------------------ */
 /* Tests GEMDOS                                                        */
@@ -333,6 +374,7 @@ int main(void)
 
     os_init();
 
+    test_boundary();
     test_gemdos();
     test_bios();
     test_xbios();

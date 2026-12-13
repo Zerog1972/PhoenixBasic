@@ -944,7 +944,7 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
         {
             int mode = (int)node->value.int_val;
             ast_node *a0 = NULL, *a1 = NULL, *a2 = NULL, *a3 = NULL,
-                     *a4 = NULL;
+                     *a4 = NULL, *a5 = NULL;
             int idx;
             if (node->args) {
                 if (node->arg_count > 0) a0 = node->args[0];
@@ -952,6 +952,7 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                 if (node->arg_count > 2) a2 = node->args[2];
                 if (node->arg_count > 3) a3 = node->args[3];
                 if (node->arg_count > 4) a4 = node->args[4];
+                if (node->arg_count > 5) a5 = node->args[5];
             }
             switch (mode) {
                 case 10:  /* ALINE x1,y1,x2,y2 */
@@ -1056,6 +1057,19 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
                     cg_expression(ctx, a3);
                     cg_expression(ctx, a2);
                     cg_emit(ctx, OP_GETBIT_GFX);
+                    break;
+                case 30:  /* BOUNDARY n (B-4) */
+                    cg_expression(ctx, a0);
+                    cg_emit(ctx, OP_BOUNDARY_GFX);
+                    break;
+                case 29:  /* BITBLT sx,sy,w,h TO dx,dy (B-1) */
+                    cg_expression(ctx, a0);
+                    cg_expression(ctx, a1);
+                    cg_expression(ctx, a2);
+                    cg_expression(ctx, a3);
+                    cg_expression(ctx, a4);
+                    cg_expression(ctx, a5);
+                    cg_emit(ctx, OP_BITBLT_GFX);
                     break;
                 case 28:  /* ARECT x1,y1,x2,y2 : rectangle absolu (B-3) */
                     cg_expression(ctx, a0);

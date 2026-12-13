@@ -334,6 +334,10 @@ typedef enum {
     OP_MAT_SCALAR   = 208,  /* D8' : pile [scalaire] ; MAT a = 3 * b()      */
     OP_WAVE         = 209,  /* D12 : pile [ch][env][forme][periode][duree]
                                [freq] — WAVE instruction (cahier 8.18)       */
+    OP_BITBLT_GFX   = 210,  /* B-1 : pile [sx][sy][w][h][dx][dy] — copie
+                               bloc de l'ecran (capture puis restitution)    */
+    OP_BOUNDARY_GFX = 211,  /* B-4 : pile [n] — BOUNDARY n (vd_fperimeter,
+                               perimetre des formes remplies, manuel)        */
 
     OP_COUNT
 } gfa_opcode;

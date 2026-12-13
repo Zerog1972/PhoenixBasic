@@ -38,6 +38,10 @@ void gfx_bezier(int n, const int *xy);
 void gfx_text(int x, int y, const char *s);
 void gfx_achar(int x, int y, int code);
 void gfx_clip(int x1, int y1, int x2, int y2);
+/* BOUNDARY n : perimetre des zones remplies (VDI 104 vsf_perimeter).
+   Getteur pour les tests C — GFA n'expose pas de fonction BOUNDARY. */
+void gfx_boundary(int per_vis);
+int  gfx_boundary_get(void);
 void gfx_clip_reset(void);
 void gfx_window(int x0, int y0, int x1, int y1);
 void gfx_window_reset(void);

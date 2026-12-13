@@ -592,6 +592,35 @@ static ast_node *parse_statement(gfa_parser *parser)
                 parse_gfx_args(parser, node, 4);
                 return node;
             }
+        case TOK_BOUNDARY:
+            /* B-4 : BOUNDARY n — perimetre des formes remplies (manuel :
+               vsf_perimeter, n nul = bordure, n nul... zero = sans
+               bordure). Un seul argument : la forme « BOUNDARY x1,y1,x2,y2
+               » que faisait l'ancienne sonde n'existe pas dans le manuel. */
+            {
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_GFX_STMT);
+                node->value.int_val = (long)30;
+                parse_gfx_args(parser, node, 1);
+                return node;
+            }
+        case TOK_BITBLT:
+            /* B-1 : BITBLT sx,sy,w,h TO dx,dy — bloc copie de l'ecran.
+               Le mot-cle TO est consomme ici : parse_gfx_args ne connait
+               pas cette forme. Les six valeurs sont poussees en ordre
+               source (mode 29). */
+            {
+                ast_node *node;
+                gfa_lexer_next(parser->lexer);
+                node = ast_create(AST_GFX_STMT);
+                node->value.int_val = (long)29;
+                parse_gfx_args(parser, node, 4);
+                if (gfa_lexer_current_token(parser->lexer) == TOK_TO)
+                    gfa_lexer_next(parser->lexer);
+                parse_gfx_args(parser, node, 2);
+                return node;
+            }
         case TOK_ARECT:
             /* B-3 : ARECT x1,y1,x2,y2 — rectangle en coordonnees
                absolues, homologue de BOX (relatif). Mode 28 (27 est

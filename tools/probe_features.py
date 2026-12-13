@@ -47,7 +47,14 @@ ANSI_RE = re.compile(r"\x1b\[[0-9;?]*[A-Za-z]")
 # « interdit » constate un ecart sans pouvoir etre satisfaite par accident.
 PROBES = [
     # ---------------- Priorite B : graphismes restants ----------------
-    ("BITBLT", "B", ["BITBLT 0,0,10,10 TO 20,20", "END"], None, "MANquant"),
+    # Basculees OK le 2026-12-13 (B-1/B-4). BITBLT verifie par son EFFET :
+    # un pixel recopie se relit a la destination. BOUNDARY : forme du manuel
+    # (un seul argument — l'ancienne sonde « BOUNDARY 0,0,50,50 » de quatre
+    # arguments ne correspond a rien de documente), etat verifie par le
+    # getteur C dans test_gfx, la sonde verifie l'enonce complet.
+    ("BITBLT recopie un bloc", "B", ["PLOT 1,1", "BITBLT 0,0,4,4 TO 10,10",
+                                     'PRINT "BL="; POINT(11,11)', "END"],
+     "BL=1", "OK"),
     # Basculees OK le 2026-12-13 : VSETCOLOR alias de SETCOLOR (B-2),
     # ARECT rectangle absolu (B-3), DRAW(q) interrogation de l'etat
     # tortue (B-5 — l'opcode de requete existait, le chemin « expression »
@@ -57,7 +64,9 @@ PROBES = [
      "VC-OK", "OK"),
     ("ARECT", "B", ["ARECT 5,5,20,20", 'PRINT "AR-OK"', "END"],
      "AR-OK", "OK"),
-    ("BOUNDARY", "B", ["BOUNDARY 0,0,50,50", "END"], None, "MANquant"),
+    ("BOUNDARY 0 / BOUNDARY 1", "B", ["BOUNDARY 0", "BOUNDARY 1",
+                                      'PRINT "BD-OK"', "END"],
+     "BD-OK", "OK"),
     ("DRAW(q) rend la position", "B", ["SETDRAW 30, 20, 90",
                                        'PRINT "DQ="; DRAW(0); ","; DRAW(1)',
                                        "END"], "DQ=30,20", "OK"),

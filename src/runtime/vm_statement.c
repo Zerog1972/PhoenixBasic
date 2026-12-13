@@ -1841,6 +1841,51 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
             }
             break;
 
+        case OP_BOUNDARY_GFX:
+            /* B-4 : pile [n] — active (n != 0) ou desactive (n == 0) le
+               perimetre des formes remplies. Le manuel n'offre aucune
+               fonction pour relire cet etat : le getteur gfx_boundary_get
+               sert aux seuls tests C. */
+            if (rt->sp >= 1) {
+                v1 = gfa_value_pop(rt);
+                gfx_boundary((int)gfa_value_to_long(v1));
+                if (v1) os_mem_free(v1);
+            }
+            break;
+
+        case OP_BITBLT_GFX:
+            /* B-1 : pile [sx][sy][w][h][dx][dy] — dy au sommet. Copie du
+               bloc source vers (dx,dy). Capture d'abord, restitution
+               ensuite : source et destination peuvent se recouvrir, un
+               copier-deplace direct ecraserait ce qui reste a lire. */
+            if (rt->sp >= 6) {
+                static char bltbuf[640 * 400];
+                gfa_value *vdy = gfa_value_pop(rt);
+                gfa_value *vdx = gfa_value_pop(rt);
+                gfa_value *vh  = gfa_value_pop(rt);
+                gfa_value *vw  = gfa_value_pop(rt);
+                gfa_value *vsy = gfa_value_pop(rt);
+                gfa_value *vsx = gfa_value_pop(rt);
+                int sx = (int)gfa_value_to_long(vsx);
+                int sy = (int)gfa_value_to_long(vsy);
+                int w  = (int)gfa_value_to_long(vw);
+                int h  = (int)gfa_value_to_long(vh);
+                int dx = (int)gfa_value_to_long(vdx);
+                int dy = (int)gfa_value_to_long(vdy);
+                if (w > 0 && h > 0 && w * h <= (int)sizeof(bltbuf)) {
+                    gfx_capture(sx, sy, sx + w - 1, sy + h - 1, bltbuf);
+                    gfx_restore(dx, dy, bltbuf, w, h);
+                    gfx_update();
+                }
+                if (vsx) os_mem_free(vsx);
+                if (vsy) os_mem_free(vsy);
+                if (vw)  os_mem_free(vw);
+                if (vh)  os_mem_free(vh);
+                if (vdx) os_mem_free(vdx);
+                if (vdy) os_mem_free(vdy);
+            }
+            break;
+
         case OP_GETBIT_GFX:
             /* Stack: [x2][y2][x1][y1][var$] : capture la zone */
             if (rt->sp >= 5) {

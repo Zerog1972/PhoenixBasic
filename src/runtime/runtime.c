@@ -1359,6 +1359,7 @@ static int execute_instruction(gfa_runtime *rt)
         case OP_DIM_QUESTION: case OP_CLEAR_ALL: case OP_QSORT: case OP_SSORT:
         case OP_INSERT_ELEM: case OP_DELETE_ELEM: case OP_PLOT_GFX: case OP_TEXT_GFX:
         case OP_POLY_GFX: case OP_FILL_GFX: case OP_GETBIT_GFX: case OP_PUTBIT_GFX:
+        case OP_BITBLT_GFX: case OP_BOUNDARY_GFX:
         case OP_SETCOLOR: case OP_MODE_GFX: case OP_CLIP_GFX: case OP_WINDOW_STMT:
         case OP_DRAW_TURTLE: case OP_DRAW_QUERY: case OP_MAT_CLR: case OP_MAT_ONE:
         case OP_MAT_CPY: case OP_MAT_ADD: case OP_MAT_SUB: case OP_MAT_MUL:

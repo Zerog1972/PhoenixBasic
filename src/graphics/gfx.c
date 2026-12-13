@@ -45,6 +45,25 @@ static unsigned char g_fb_static[GFX_WIDTH * GFX_HEIGHT];
 static int g_width  = 0;
 static int g_height = 0;
 static int g_fg_color = 1;   /* 1 = blanc Atari ST */
+
+/* BOUNDARY n (manuel, node BOUNDARY) = vsf_perimeter (fonction VDI 104) :
+   « 1 pour dessiner un perimetre autour des zones remplies, 0 pour ne pas
+   le dessiner », par defaut dessine. Le rendu ici est plein et mono-
+   couleur : pour une boîte ou un disque, bordure et remplissage ont le
+   meme pixel — le drapeau ne change visiblement que le contour des
+   polygones remplis (gfx_polygon), ou un motif futur. Getteur expose
+   l'etat pour les tests C : GFA n'a pas de fonction BOUNDARY. */
+static int g_perimeter = 1;
+
+void gfx_boundary(int per_vis)
+{
+    g_perimeter = (per_vis != 0) ? 1 : 0;
+}
+
+int gfx_boundary_get(void)
+{
+    return g_perimeter;
+}
 static int g_bg_color = 0;   /* 0 = noir Atari ST   */
 
 /* Palette Atari ST 16 couleurs */
@@ -576,7 +595,11 @@ void gfx_polygon(int n, const int *xy, int fill)
             }
         }
     }
-    gfx_polyline(n, xy_orig);
+    /* Perimetre (BOUNDARY / vsf_perimeter) : un polygone rempli ne
+       dessine son contour que si le perimetre est active. Sans
+       remplissage, le contour est le dessin lui-meme. */
+    if (!fill || g_perimeter)
+        gfx_polyline(n, xy_orig);
 }
 
 void gfx_flood_fill(int x, int y, int border)
