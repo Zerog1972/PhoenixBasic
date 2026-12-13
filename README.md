@@ -214,8 +214,9 @@ En deux lignes : **Priorité B = close le 2026-12-13** (`BITBLT`, `VSETCOLOR`,
 `BOUNDARY`, `ARECT`, `DRAW(q)` implémentés, avec `SETDRAW` rendu réel et la
 boussole turtle corrigée — voir PLAN.md « Sixième passe »), **Priorité C =
 7 gros sous-systèmes** (AES, VDI, fichiers random, `W:`/`L:` pour le passage
-typé, `SHEL_*`, `MERGE`, TOS étendu), et **3 défauts ouverts** (solde de D6 —
-périphériques série —, D22 — instruction `CALL` absente du parser).
+typé, `SHEL_*`, `MERGE`, TOS étendu), et **2 défauts ouverts** (solde de D6 —
+périphériques série —, D22 — `CALL` parse et dit non, l'exécution 68k restant
+hors périmètre).
 (`OFFSET` est parsé, lui : D7′ est clos le 2026-12-13.)
 
 Six écarts de plus ont été **corrigés le 2026-12-13** : `RESUME` nu qui rejouait la
@@ -277,4 +278,4 @@ son aller-retour est exact. Table, causes et preuves dans `PLAN.md`.
 | `W:` / `L:` | **Préfixes de type d'appel système fonctionnels** depuis le 2026-12-13 : `XBIOS(25, 1, L:z)`, `BIOS(0, W:w)` passent (identité — les valeurs internes sont 32 bits ; la coupure 16 bits réelle des arguments non préfixés n'est pas modélisée). En revanche `W:`/`L:` sur un appel de `PROCEDURE` reste **sans effet de passage** : le manuel ne documente ce préfixe que pour les appels système et `CALL` |
 | `RESUME` nu | **Fonctionnel depuis le 2026-12-13** (D5) : rejoue l'**énoncé entier** ; une seconde faute au même énoncé est fatale (garde anti-récursion) au lieu de boucler. `RESUME` hors contexte d'erreur → erreur 92. `RESUME NEXT` fonctionnait déjà |
 | Périphériques | `OPEN "O", #1, "CON:"` (et `STD:`, `VID:` → sortie courante ; `LST:`, `PRN:` → flux d'erreur) fonctionne depuis le 2026-12-13 ; `CLOSE` ne ferme pas les flux standards. `AUX:`/`MID:`/`IKB:` (RS232/MIDI) refusés : non émulés |
-| `CALL` | L'instruction `CALL addr` (code machine) est **absente du parser** (D22) — le mot est lexiqué, aucun énoncé ne le reconnaît |
+| `CALL` | `CALL addr([x,y,...,L:x])` **parse** (forme du manuel, préfixes `L:`/`W:` acceptés) mais **refuse à l'exécution** : erreur 9, rattrapable par `ON ERROR` — l'hôte n'a pas de cœur 68k (D22). Le programme tourne normalement jusqu'à l'appel |

@@ -7,7 +7,7 @@
 >
 > Dernière vérification : **2026-12-13**, MinGW-w64 (`gcc -ansi -pedantic-errors`).
 > Les niveaux de preuve ont été rejoués : `make test-all` (exit 0, **441 assertions C**
-> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **166 sondes**,
+> exécutées + **35 programmes `.bas`**), `make probe` (exit 0, **167 sondes**,
 > 0 écart doc/binaire), `make lint` (exit 0), et `make test-san` (exit 1 pour cause
 > de `libasan` absente — c'est son comportement documenté, jamais observé autrement).
 > Passe du 2026-10-22 : **audit « README vs binaire »**, ouverture de **D10 à D16** et
@@ -85,7 +85,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ Fait | — | Flux, procédures, maths, chaînes (31), bits (8), MAT (**14 formes du cahier justes + XCPY/scalaire depuis 2026-12-13**), tableaux, graphismes ANSI, TOS partiel, vmem, FSFIRST, CHAIN/SYSTEM/EXEC |
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
-| 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** (`CALL` absent du parser, ouvert le 2026-12-13) — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
+| 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
 | 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
@@ -399,7 +399,7 @@ D12, D15 et le défaut latent D21 ont été corrigés le 2026-12-13** — voir
 |----|----------|--------------|---------------|--------|
 | **D6** (solde) | `AUX:`/`MID:`/`IKB:` (série RS232/MIDI) refusés à l'ouverture ; `W:`/`L:` sur un appel de `PROCEDURE` n'a aucun effet de passage (`W:incw(x)` laisse `x = 5`) ; la coupure 16 bits réelle des arguments **non préfixés** d'appels système n'est pas modélisée | sondes `Rejet AUX:`, C7 | RS232/MIDI non émulés ; sémantique C7 non confirmée par le manuel (le `L:`/`W:` documenté ne vaut que pour les appels système et `CALL`) | **Faible** depuis 2026-12-13 : la forme du manuel — `L:`/`W:` en argument de `XBIOS`/`BIOS`/`GEMDOS` et périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` — fonctionne (groupe de sondes D6) |
 
-| **D22** | L'instruction `CALL addr` (code machine, manuel node « CALL ») → **erreur de parse**, avec ou sans préfixe `L:` | sonde `CALL instruction (D22)` | `TOK_CALL` est lexiqué mais n'a **aucun handler d'instruction** dans `parser.c` (même classe de panne que D12) | **Faible** en pratique (appeler du 68k émulé n'a de sens que couplé à la vmem) ; ouvert le 2026-12-13, découverte de passage du correctif D6 |
+| **D22** (solde) | Exécution réelle de `CALL addr` (code machine 68k, manuel node « CALL ») impossible sur l'hôte | sondes `CALL refuse a l'execution (D22)` (RUNTIME 9) et `CALL: ON ERROR rattrape l'erreur 9 (D22)` (PARTIEL) | L'hôte n'a pas de cœur 68k et ne l'émulera pas ici. Depuis 2026-12-13 : **l'énoncé parse** (parenthésé ou non, arguments évalués, préfixes `L:`/`W:` acceptés) puis **dit non** — erreur 9, rattrapable par `ON ERROR`. Ce qui restait : le rejet en parse faisait tomber le programme ENTIER, sans sortie ni rattrapage | **Faible** et assumé : l'appel de 68k n'a de sens que couplé à un cœur CPU, hors périmètre |
 
 ### Corrigés le 2026-10-23 (seconde passe) — `MAT`, `PRINT #`, DATA
 
@@ -746,7 +746,7 @@ d'instruction `WAVE`) →
 | `src/runtime/vm_statement.c` | garde `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) | AES/VDI |
 | `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) ; `EOF` sur la position du pointeur (**D19**) ; `LOC` en octets (**D20**) | buffer champs random I/O (**D3**) — `BGET`/`BPUT` (**D1**) n'avait rien à corriger |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
-| `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**), préfixes `L:`/`W:` en argument d'appel système le 2026-12-13 (**D6**) | `CONTRL`, `SHEL_*`, `MERGE`, instruction `CALL` (**D22**) |
+| `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**), préfixes `L:`/`W:` en argument d'appel système le 2026-12-13 (**D6**), `POLYLINE n,x(),y() OFFSET`, `CALL` parsé + refus erreur 9 (**D22**) le 2026-12-13 | `CONTRL`, `SHEL_*`, `MERGE` |
 | `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
 | `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | `DRAW(q)` (B-5), AES/VDI/SHEL |
 | `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |
