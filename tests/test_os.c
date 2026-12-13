@@ -729,6 +729,7 @@ int main(void)
         return 1;
     }
 
-    printf("\n*** TOUS LES TESTS ONT RÉUSSI ***\n");
+        printf("Resultat : %d/%d\n", g_tests_passed, g_tests_run);
+printf("\n*** TOUS LES TESTS ONT RÉUSSI ***\n");
     return 0;
 }

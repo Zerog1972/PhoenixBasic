@@ -7,6 +7,7 @@
  */
 
 #include "runtime.h"
+#include "vmem.h"
 #include "token.h"
 #include "files.h"
 #include "events.h"
@@ -1578,6 +1579,37 @@ static void test_io(void)
 /* Test : Memory (DATA/READ/RESTORE, PEEK/POKE via bytecode)          */
 /* ------------------------------------------------------------------ */
 
+static void test_vmem_edge(void)
+{
+    printf("\n--- Adressage systeme (vmem) : bord haut, invalide --\n");
+
+    /* D24 : PEEK/POKE emule la memoire SYSTEME, pas un pointeur hote.
+     * L'adresse se masque sur l'espace 1 Mo (vmem_wrap) ; la table de
+     * mapping n'est jamais dereferencee. PEEK($FFFFFE08) lisait hors
+     * du bloc. */
+    TEST_ASSERT(vmem_init() == 1, "vmem_init alloue le bloc systeme");
+    vmem_write_word((os_int32)0xFFFFFE00, 0x0F42);
+    TEST_ASSERT(vmem_read_card((os_int32)0xFFFFFE00) == 0x0F42,
+                "card 16 bits au bord haut (wrap)");
+    TEST_ASSERT(vmem_read_byte((os_int32)0xFFFFFE01) == 0x42,
+                "octe bas au bord (vmem est big-endian, comme le 68000)");
+
+    /* Adresse hors espace : wrap dans les 1 Mo, Jamais hors du bloc. */
+    vmem_write_byte((os_int32)0xFFFFFFFF, 77);
+    TEST_ASSERT(vmem_read_byte((os_int32)0x00FFFFFF) == 77,
+                "adresse invalide : wrap dans le bloc (D24)");
+
+    /* Long 32 bits : ecriture/lecture au bord bas. */
+    vmem_write_long((os_int32)1000, 0x01020304);
+    TEST_ASSERT(vmem_read_long((os_int32)1000) == 0x01020304,
+                "long 32 bits");
+
+    /* Zone basse utilisable. */
+    vmem_write_byte((os_int32)64, 250);
+    TEST_ASSERT(vmem_read_byte((os_int32)64) == 250,
+                "zone basse accessible");
+}
+
 static void test_memory(void)
 {
     gfa_runtime *rt;
@@ -1910,6 +1942,7 @@ int main(void)
     test_builtin_strings_extended();
     test_io();
     test_memory();
+    test_vmem_edge();
     test_events();
     test_sound();
     test_end_to_end();
