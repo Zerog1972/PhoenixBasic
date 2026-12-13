@@ -1352,10 +1352,32 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 return -1;
             }
             if (rt->resume_ip >= 0) {
-                rt->ip = rt->resume_ip + ((operand != 0) ? 1 : 0);
+                int target = rt->resume_ip;
+                int fail   = rt->resume_fail_ip;
+                int sp0    = rt->resume_sp;
+                /* Jeter la trame empilees par le piege (runtime_error) :
+                   RESUME ne revient pas a travers elle par RETURN. */
+                if (rt->call_depth > 0) rt->call_depth--;
                 rt->error_code = 0;
                 rt->fatal_error = 0;
                 gfa_error_clear();
+                rt->resume_ip = -1;
+                if (operand != 0) {
+                    /* RESUME NEXT : reprendre a l'opcode qui suit celui en
+                       echec — semantique existante, verifiee par
+                       tests/test_onerror.bas, conservee telle quelle. */
+                    rt->ip = fail + 1;
+                    rt->resume_guard = -1;
+                } else {
+                    /* RESUME : rejouer l'enonce entier, pile propre, et
+                       armer la garde sur l'opcode en echec (D5 : une erreur
+                       qui y reclenche pendant le replay est fatale, voir
+                       runtime_error). */
+                    rt->sp = sp0;
+                    rt->ip = target;
+                    rt->resume_guard = fail;
+                    rt->resume_guard_stmt = target;
+                }
                 return VM_RET0;
             }
             runtime_error(rt, GFA_ERR_RESUME_NOT_POSSIBLE, "no pending error");

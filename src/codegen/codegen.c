@@ -260,6 +260,15 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
     ast_node *child;
     if (node == NULL) return;
 
+    /* D5 (PLAN.md) : tete d'enonce = marqueur de numero de ligne, deja
+       declare (OP_LINE_NUM, no-op pour l'execution). La VM s'en sert comme
+       frontiere d'enonce : RESUME nu rejoue l'enonce depuis ce marqueur,
+       pile remise a sa hauteur d'entree. Les noeuds composes (programme,
+       liste) n'emettent pas de marqueur : chaque enonce porte le sien. */
+    if (node->type != AST_PROGRAM && node->type != AST_STATEMENT_LIST) {
+        cg_emit_int(ctx, OP_LINE_NUM, (os_int32)node->line);
+    }
+
     switch (node->type) {
 
     case AST_PROGRAM:

@@ -329,9 +329,23 @@ PROBES = [
     ("OPTION BASE 1 : indice 0", "D8", ['OPTION BASE 1', 'DIM v(3)', 'v(0)=1',
                                         'PRINT "PAS VU"', "END"], None,
      "DOIT-ECHOUER"),
-    ("ON ERROR sans echappement (D5)", "D5", ["ON ERROR GOTO h", "ERROR 7",
-                                              "h:", "RESUME", "END"], None,
-     "CRASH"),
+    # =============== D5 : RESUME nu (CORRIGE) =============================
+    # Avant la correction, RESUME rejouait l'opcode en echec sur une pile deja
+    # videe (le PUSH du code d'erreur etait passe par-dessus) : l'erreur ne se
+    # relancait pas, le programme tombait lineairement dans le gestionnaire et
+    # y refluait — boucle infinie. Depuis, RESUME rejoue L'ENONCE ENTIER depuis
+    # son marqueur de ligne, pile restauree, et une garde anti-recursion rend
+    # fatale la seconde erreur sur le meme opcode :
+    #  - reproduction du defaut : ERROR 7 incoercible -> RUNTIME (erreur 7,
+    #    code retour 1), plus de boucle ni de 0xC0000005 ;
+    #  - cas d'ecole legitime : le gestionnaire corrige la cause, RESUME
+    #    rejoue b=10/a qui reussit — valeur verifiee.
+    ("RESUME nu sur erreur incoercible (D5)", "D5", ["ON ERROR GOTO h",
+                                              "ERROR 7", "h:", "RESUME",
+                                              "END"], None, "DOIT-ECHOUER"),
+    ("RESUME rejoue l'enonce, retry legitime (D5)", "D5",
+     ["ON ERROR GOTO h", "a=0", "b=10/a", "GOTO suite", "h:", "a=2",
+      "RESUME", "suite:", 'PRINT "RETRY";b', "END"], "RETRY5", "OK"),
     # =============== D10 : mathematiques (CORRIGE le 2026-10-23) =======
     # Ces deux-la etaient revendiquees par le README (« Mathematiques : … CEIL,
     # CINT ») et rendaient une valeur fausse SANS la moindre erreur.

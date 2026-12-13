@@ -414,6 +414,20 @@ typedef struct gfa_runtime {
     int             on_error_active;
     int             on_break_label;
     int             resume_ip;       /* IP to resume after error handler */
+    /* D5 (PLAN.md) : RESUME nu doit REJOUER l'instruction fautive DEPUIS SON
+       DEBUT (le marker OP_LINE_NUM de l'enonce), avec la pile remise a son
+       etat d'entree d'enonce — rejouer l'opcode en echec seul le ferait
+       tourner sur une pile deja vidée. resume_guard porte l'adresse de
+       l'opcode en echec : une erreur qui y reclenche pendant le replay est
+       FATALE (sinon « h: RESUME » sur une instruction qui echoue toujours
+       tourne en boucle, une trame empilee par tour — le defaut mesure). */
+    int             resume_fail_ip;  /* opcode qui a leve l'erreur          */
+    int             resume_sp;       /* hauteur de pile a l'entree de l'enonce */
+    int             resume_guard;    /* adresse surveillee pendant le replay */
+    int             resume_guard_stmt; /* marqueur de l'enonce rejoue : seul
+                                          un AUTRE marqueur desarme la garde */
+    int             stmt_ip;         /* debut de l'enonce en cours (marker)  */
+    int             stmt_sp;         /* hauteur de pile a ce debut           */
     int             fatal_error;     /* 1 if FATAL was called, blocks RESUME */
     int             break_pending;
     int             every_active;

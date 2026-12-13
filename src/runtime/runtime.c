@@ -128,6 +128,17 @@ gfa_runtime *gfa_runtime_init(void)
     rt->quit_code = 0;
     rt->trace_on = 0;
     rt->current_line = 0;
+    /* D5 : « pas d'erreur en attente » est une valeur, pas 0 — resume_ip 0
+       est une adresse LEGITIME (le debut du programme). Sans ce -1, un
+       RESUME sans erreur sautait a l'adresse 0 au lieu de rendre l'erreur
+       92 « Resume not possible ». */
+    rt->resume_ip = -1;
+    rt->resume_guard = -1;
+    rt->resume_guard_stmt = -1;
+    rt->resume_fail_ip = -1;
+    rt->resume_sp = 0;
+    rt->stmt_ip = -1;
+    rt->stmt_sp = 0;
 
     return rt;
 }
@@ -177,6 +188,14 @@ int gfa_runtime_load(gfa_runtime *rt, gfa_bytecode *bc)
     rt->ip      = 0;
     rt->sp      = 0;
     rt->call_depth = 0;
+    /* Programme neuf : aucune erreur en attente (D5). */
+    rt->resume_ip = -1;
+    rt->resume_guard = -1;
+    rt->resume_guard_stmt = -1;
+    rt->resume_fail_ip = -1;
+    rt->resume_sp = 0;
+    rt->stmt_ip = -1;
+    rt->stmt_sp = 0;
     rt->data_ptr   = 0;
     if (bc->data_values) {
         bc->data_ptr = 0;
@@ -214,6 +233,18 @@ int gfa_runtime_execute(gfa_runtime *rt)
             continue;
         }
 
+        /* D5 : bornage de l'enonce courant par son marqueur OP_LINE_NUM
+           (emis par le codegen en tete de chaque enonce). Le marqueur de
+           l'enonce en cours de REJOU ne desarme pas la garde (c'est la meme
+           adresse, on y revient par RESUME) ; le marqueur de l'enonce
+           SUIVANT la desarme : une erreur ailleurs est piegee normalement. */
+        if (rt->program->code[rt->ip].opcode == OP_LINE_NUM) {
+            if (rt->resume_guard >= 0 && rt->ip != rt->resume_guard_stmt) {
+                rt->resume_guard = -1;
+            }
+            rt->stmt_ip = rt->ip;
+            rt->stmt_sp = rt->sp;
+        }
         result = execute_instruction(rt);
         if (result < 0) {
             /* Erreur fatale ou fin de programme */
@@ -261,6 +292,10 @@ void gfa_runtime_continue(gfa_runtime *rt)
         rt->running = 1;
         rt->stopped = 0;
         rt->ip = rt->resume_ip;
+        rt->sp = rt->resume_sp;      /* D5 : rejouer l'enonce, pile restauree */
+        rt->resume_guard = rt->resume_fail_ip;
+        rt->resume_guard_stmt = rt->resume_ip;
+        rt->resume_ip = -1;
         rt->error_code = 0;
         rt->fatal_error = 0;
         gfa_error_clear();
@@ -1381,8 +1416,26 @@ int runtime_error(gfa_runtime *rt, int code, const char *detail)
     if (rt->on_error_active && rt->error_label >= 0 && !rt->fatal_error) {
         gfa_call_frame *frame;
 
-        /* Save resume IP (current instruction that caused the error) */
-        rt->resume_ip = rt->ip;
+        /* D5 : garde anti-recursion. Une erreur qui reclenche SUR
+           l'instruction que RESUME vient de rejouer ne doit PAS relancer le
+           gestionnaire : elle est fatale. Sans elle, « ON ERROR GOTO h,
+           ERROR 7, h: RESUME » empilait une trame d'appel par tour et ne
+           s'arretait plus. */
+        if (rt->resume_guard >= 0 && rt->resume_guard == rt->ip) {
+            rt->on_error_active = 0;
+            rt->resume_guard = -1;
+            return 0;   /* pas de saut : l'appelant arrete l'execution */
+        }
+
+        /* D5 : RESUME nu rejoue L'ENONCE ENTIER depuis son marqueur, pile
+           remise a sa hauteur d'entree d'enonce. Rejouer le seul opcode en
+           echec le ferait tourner sur une pile deja partiellement depileée
+           (le « RESUME » mesure sortait de l'enonce sans jamais relancer
+           l'erreur : c'est le defaut D5). Faute de marqueur (bytecode hors
+           enonce), repli sur l'opcode en echec, pile telle quelle. */
+        rt->resume_fail_ip = rt->ip;
+        rt->resume_ip = (rt->stmt_ip >= 0) ? rt->stmt_ip : rt->ip;
+        rt->resume_sp = (rt->stmt_ip >= 0) ? rt->stmt_sp : rt->sp;
 
         /* Push a call frame so RETURN goes back */
         if (rt->call_depth < GFA_MAX_CALL_DEPTH) {
