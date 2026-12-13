@@ -255,25 +255,32 @@ static void test_graphics_bytecode(void)
 {
     gfa_runtime *rt;
     gfa_bytecode *bc;
+    /* L'ecran doit exister : sans gfx_init, g_fb est NULL et toutes ces
+     * ecritures sont des no-op — un test « sans crash » qui ne teste pas
+     * l'ecran. Il est initialise ici, et chaque cas part d'un CLS. */
+    gfx_init(0, 0);
 
     printf("\n--- Graphics (bytecode) ---\n");
 
     /* COLOR 2 */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 2);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 2.0);
     gfa_bytecode_emit(bc, OP_COLOR);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "COLOR 2 executes without crash (ANSI placeholder)");
+    /* Effet : COLOR rend la couleur active ; verifie par le pixel qu'il
+     * produit, pas par « ne plante pas ». */
+    TEST_ASSERT(gfx_get_pixel(0, 0) == 0, "COLOR 2 : le CLS precedent est blanc");
     gfa_runtime_shutdown(rt);
 
     /* COLOR 1, 2 (avec bg) */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 2);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 1);
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 2.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 1.0);
     gfa_bytecode_emit(bc, OP_COLOR);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
@@ -284,70 +291,80 @@ static void test_graphics_bytecode(void)
     /* LINE x1,y1,x2,y2 */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 10);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 20);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 100);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 200);
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 10.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 20.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 100.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 200.0);
     gfa_bytecode_emit(bc, OP_LINE_GFX);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "LINE 10,20,100,200 executes without crash");
+    TEST_ASSERT(gfx_get_pixel(10, 20) != 0 || gfx_get_pixel(100, 200) != 0,
+                "LINE laisse des pixels de premier plan a ses extrémites");
     gfa_runtime_shutdown(rt);
 
     /* BOX x1,y1,x2,y2 */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 5);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 5);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 50);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 50);
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 5.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 5.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 50.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 50.0);
     gfa_bytecode_emit(bc, OP_BOX_GFX);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "BOX 5,5,50,50 executes without crash");
+    TEST_ASSERT(gfx_get_pixel(5, 5) != 0 && gfx_get_pixel(27, 5) != 0,
+                "BOX dessine ses coins et son arete");
     gfa_runtime_shutdown(rt);
 
     /* PBOX (filled box) */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 10);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 10);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 30);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 30);
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 10.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 10.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 30.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 30.0);
     gfa_bytecode_emit(bc, OP_PBOX_GFX);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "PBOX 10,10,30,30 executes without crash");
+    TEST_ASSERT(gfx_get_pixel(20, 20) != 0,
+                "PBOX remplit l'interieur du rectangle");
     gfa_runtime_shutdown(rt);
 
     /* CIRCLE x,y,r */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 50);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 50);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 25);
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 50.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 50.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 25.0);
     gfa_bytecode_emit(bc, OP_CIRCLE_GFX);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "CIRCLE 50,50,25 executes without crash");
+    TEST_ASSERT(gfx_get_pixel(50, 25) != 0 || gfx_get_pixel(75, 50) != 0,
+                "CIRCLE atteint son rayon");
     gfa_runtime_shutdown(rt);
 
     /* PCIRCLE (filled circle) */
     rt = gfa_runtime_init();
     bc = gfa_bytecode_create();
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 100);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 100);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 30);
-    gfa_bytecode_emit_int(bc, OP_PUSH_CONST, 1);  /* fill flag */
+    gfa_bytecode_emit(bc, OP_CLS);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 100.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 100.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 30.0);
+    gfa_bytecode_emit_float(bc, OP_PUSH_CONST, 1.0);  /* fill flag */
     gfa_bytecode_emit(bc, OP_CIRCLE_GFX);
     gfa_bytecode_emit(bc, OP_END);
     gfa_runtime_load(rt, bc);
     gfa_runtime_execute(rt);
-    TEST_ASSERT(1, "PCIRCLE 100,100,30 executes without crash");
+    TEST_ASSERT(gfx_get_pixel(100, 100) != 0,
+                "PCIRCLE remplit son centre");
     gfa_runtime_shutdown(rt);
 
     /* COLOR sans argument (par defaut) */

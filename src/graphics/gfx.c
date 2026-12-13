@@ -381,24 +381,27 @@ void gfx_circle(int x, int y, int r)
 
 void gfx_fill_circle(int x, int y, int r)
 {
-    int px, py, i;
+    int dy, half;
     if (g_fb == NULL || r <= 0) return;
     x = win_map_x(x); y = win_map_y(y);
     r = win_scale(r);
     if (r <= 0) return;
 
-    px = r; py = 0;
-    while (px >= py) {
-        for (i = x - px; i <= x + px; i++) {
-            put_pixel(i, y + py, g_fg_color);
-            put_pixel(i, y - py, g_fg_color);
+    /* Le disque, pas les anneaux de Bresenham : la version 2026-10
+     * dessinait les huit points de l'octant a chaque pas — un motif
+     * d'anneaux, et le centre d'un cercle rempli restait vide. Le test
+     * d'effet (pixel central allume) l'a revele, comme l'ecran replie
+     * de l'ellipse. Un demi-corde par ligne, racine entiere par
+     * recherche décroissante : pas de libm, pas de debordement (r est
+     * borne a l'ecran par win_scale). */
+    for (dy = -r; dy <= r; dy++) {
+        int d2 = dy * dy;
+        half = 0;
+        while (half + 1 <= r &&
+               (half + 1) * (half + 1) + d2 <= r * r) {
+            half++;
         }
-        for (i = x - py; i <= x + py; i++) {
-            put_pixel(i, y + px, g_fg_color);
-            put_pixel(i, y - px, g_fg_color);
-        }
-        py++;
-        if ((px * px + py * py - r * r) > 0) px--;
+        draw_hline(x - half, x + half, y + dy, g_fg_color);
     }
 }
 

@@ -892,18 +892,28 @@ int vm_exec_statement(gfa_runtime *rt, gfa_instruction *inst, os_int32 operand)
                 v1 = v2 = v3 = v4 = NULL;
                 x1 = y1 = x2 = y2 = r = 0;
                 if (inst->opcode == OP_CIRCLE_GFX) {
-                    /* CIRCLE x,y,r [fill] */
-                    if (rt->sp >= 3) {
+                    /* CIRCLE x,y,r [fill] — et PCIRCLE x,y,r : le codegen
+                     * emet le drapeau 1 APRES les trois arguments pour
+                     * PCIRCLE, donc le drapeau est AU SOMMET. Le lire en
+                     * troisieme (ancien code) prenait le rayon pour
+                     * drapeau — toujours vrai — et le drapeau pour rayon :
+                     * PCIRCLE dessinait un cercle de rayon 1. */
+                    if (rt->sp >= 4) {
+                        v4 = gfa_value_pop(rt);   /* sommet = fill */
                         v3 = gfa_value_pop(rt);
                         v2 = gfa_value_pop(rt);
                         v1 = gfa_value_pop(rt);
-                        if (v1) x1 = (int)gfa_value_to_long(v1);
-                        if (v2) y1 = (int)gfa_value_to_long(v2);
-                        if (v3) r  = (int)gfa_value_to_long(v3);
+                    } else if (rt->sp >= 3) {
+                        v4 = NULL;
+                        v3 = gfa_value_pop(rt);
+                        v2 = gfa_value_pop(rt);
+                        v1 = gfa_value_pop(rt);
+                    } else {
+                        v1 = v2 = v3 = NULL;
                     }
-                    if (rt->sp > 0) {
-                        v4 = gfa_value_pop(rt);
-                    }
+                    if (v1) x1 = (int)gfa_value_to_long(v1);
+                    if (v2) y1 = (int)gfa_value_to_long(v2);
+                    if (v3) r  = (int)gfa_value_to_long(v3);
                     if (r > 0) {
                         if (v4 && gfa_value_to_long(v4) != 0)
                             gfx_fill_circle(x1, y1, r);

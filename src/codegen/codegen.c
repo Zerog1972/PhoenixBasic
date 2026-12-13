@@ -450,6 +450,14 @@ static void cg_statement(codegen_ctx *ctx, ast_node *node)
               default: break;
           }
           while (arg) { cg_expression(ctx, arg); arg = arg->right; }
+          if (node->type == AST_PCIRCLE) {
+              /* PCIRCLE = cercle PLEIN : le drapeau de remplissage est
+               * emet APRES les trois arguments, donc il est AU SOMMET de
+               * la pile a l'execution. Sans lui, PCIRCLE dessinait un
+               * contour (defaut fige par la sonde « PCIRCLE remplit son
+               * centre », POINT au centre = 1). */
+              cg_emit_float_const(ctx, OP_PUSH_CONST, (double)1);
+          }
           cg_emit(ctx, gfx); }
         break;
 

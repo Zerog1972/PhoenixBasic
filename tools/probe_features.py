@@ -154,6 +154,18 @@ PROBES = [
         "x(0) = 10", "x(1) = 20", "y(0) = 10", "y(1) = 10",
         "POLYLINE 2, x(), y() OFFSET 5, 7",
         'PRINT "P="; POINT(17,17)', "END"], "P=1", "OK"),
+    # PCIRCLE et PELLIPSE, verifies a l'effet par POINT (lecon D17/D26 :
+    # une sonde « ca s'execute » ne voit ni l'anneau vide ni l'ecran replie).
+    # PCIRCLE 100,100,30 : le CENTRE doit etre allume (le drapeau de
+    # remplissage etait depile a l'envers — cercle de rayon 1 mesure).
+    ("PCIRCLE remplit son centre", "D26", ["PCIRCLE 100, 100, 30",
+        'PRINT "C="; POINT(100,100)', "END"], "C=1", "OK"),
+    # PELLIPSE = CONTOUR (manuel : pellipse dessine, pfellipse remplit —
+    # GFA n'expose pas le second). Le centre reste donc ETEINT ; c'est
+    # l'invariant qui aurait fige la cause racine de D26.
+    ("PELLIPSE laisse son centre eteint", "D26",
+        ["PELLIPSE 200, 200, 30, 20", 'PRINT "E="; POINT(200,200)',
+         "END"], "E=0", "OK"),
     ("SETCOLOR(2)", "B-ok", ["SETCOLOR 1, 4158", "END"], None, "OK"),
     ("MODE", "B-ok", ["MODE 2", "END"], None, "OK"),
     ("HARDCOPY", "B-ok", ['HARDCOPY', 'PRINT "HC"', "END"], "HC", "PARTIEL"),
