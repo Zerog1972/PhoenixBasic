@@ -67,7 +67,11 @@
 3. ~~**Priorité B — 5 items**~~ : **faite le 2026-12-13** (`BITBLT`,
    `VSETCOLOR`, `ARECT`, `BOUNDARY` — forme à UN argument selon le manuel —,
    `DRAW(q)`), avec `SETDRAW` rendu réel et la boussole turtle corrigée (D23).
-4. **Décision produit AES** (fenêtres GEM ou console + framebuffer ANSI ?) — bloque C1/C2/C3.
+4. ~~**Décision produit AES**~~ : **tranchée le 2026-12-13 — console +
+   framebuffer ANSI.** C1 (AES) et C2 (`ON MENU`) clos par décision : les
+   stubs à valeurs factices sont le contrat documenté. Reste de la Priorité C :
+   énoncé `CONTRL` (classe D12), `SHEL_*`/`MERGE`, TOS étendu, et trouver une
+   source GFA au passage typé `W:`/`L:` avant d'écrire quoi que ce soit.
 
 Les défauts **ouverts** (solde de D6 — série RS232/MIDI et passage typé de
 `PROCEDURE` —, D22 — `CALL` absent du parser — ; **D1 retiré : double

@@ -55,6 +55,15 @@
 > manuel, et tampon de commande turtle non terminé — comparaison d'un octet
 > **non initialisé** de la pile pour chaque commande à deux lettres.
 >
+> **Décision produit (2026-12-13) : console + framebuffer ANSI** — pas de
+> fenêtres GEM. C1 (AES) et C2 (`ON MENU`) sont clos par cette décision : les
+> stubs aux valeurs factices deviennent le contrat documenté (sondé `STUB`),
+> et le gel qui bloquait l'écriture de toute ligne AES est levé **en sens
+> inverse** : aucune ligne de backend fenêtre ne sera écrite, volontairement.
+> Le reste de la Priorité C survit à la décision : énoncé `CONTRL` (classe
+> D12), `SHEL_*`/`MERGE`, TOS étendu, et le passage typé C7 dont le manuel ne
+> fournit aucune source.
+>
 > Compteur : **2 défauts ouverts** (solde de D6, D22). **D7′ est clos** le
 > même jour : forme manuelle `n, x(), y()`, bornes 27/28/29 et clause
 > `OFFSET`, chacun tenu par une sonde vérifiée à l'effet (`POINT`). Était 8 au
@@ -86,7 +95,7 @@ et **Atari ST M68K** (`GFABASIC.PRG` via `Makefile.atari`).
 | ✅ A — quick wins | 0/22 | terminé |
 | ✅ B — moyen | **0/5** | clos le 2026-12-13 : `BITBLT`, `VSETCOLOR`, `BOUNDARY` (forme du manuel : **un** argument), `ARECT`, `DRAW(q)` — avec `SETDRAW` rendu réel et la boussole turtle corrigée (**D23**) |
 | 🔴 Défauts | **2 ouverts** | résidu de **D6** (série `AUX:`/`MID:`/`IKB:`, passage typé `PROCEDURE`), **D22** réduit à son solde — `CALL` **parse et dit non** (erreur 9, rattrapable `ON ERROR`) depuis 2026-12-13, l'exécution 68k restant hors périmètre — **D7′ clos le 2026-12-13** (forme manuelle `n, x(), y()` + `OFFSET`, `OP_POLY_GFX2`) — **D4, D5, D12, D15 et le solde de D8′ corrigés le 2026-12-13** (cinquième passe), avec le défaut latent **D21** (`peek` du lexer) découvert en route ; **D2 et D3 corrigés le 2026-10-23** (quatrième passe) ; **D1 retiré : double fausse alerte** ; **D10, D11, D13, D14, D16 corrigés le 2026-10-23**. Les 3 défauts de **sécurité mémoire** (AV des polygones, contrôle des bornes, tri) restent **corrigés depuis le 2026-10-19** et tenus par `tests/test_poly.bas` / `tests/test_bounds.bas` — voir [Défauts connus](#défauts-connus) |
-| 🟢 C — lourd | **7 items** | AES, VDI/CONTRL, fichiers random, `W:`/`L:`, `SHEL_*`, `MERGE`, TOS étendu |
+| 🟢 C — lourd | **décidé le 2026-12-13 : console + framebuffer ANSI** | C1 (AES) et C2 (`ON MENU`) **clos par décision** : les stubs sont le contrat. C4 (`MAT`) clos à l'exécution. Reste : énoncé `CONTRL` (classe D12), `SHEL_*`/`MERGE`, TOS étendu, et la référence-à-trouver du passage typé C7 |
 
 > **Sûreté mémoire (2026-10-19)** : `DIM a(n)` couvre désormais `0..n` inclus
 > (GFA), tout indice hors bornes lève l'**erreur 16** en lecture comme en écriture,
@@ -724,17 +733,23 @@ ne peut pas reprendre le fil d'une boucle d'interprétation. → **D12 ⏳** (ha
 d'instruction `WAVE`) →
 **D15 ⏳** (format `^`, ou le retirer du README).
 
-## 🟢 Priorité C — 7 items lourds
+## 🟢 Priorité C — restant après la décision produit du 2026-12-13
+
+> **Décision produit (2026-12-13) : console + framebuffer ANSI.** PhoenixBasic
+> ne supporte **pas** les fenêtres GEM. Ce gel levé, les items concernés ne
+> sont plus « à faire » : les stubs AES/VDI deviennent le **contrat documenté**
+> (valeurs factices inoffensives, sondées `STUB`), et aucun backend Fenêtre/
+> GRAF/objet-tree n'est écrit — volontairement, pas par retard.
 
 | # | Domaine | État réel vérifié | Reste |
 |---|---------|-------------------|-------|
-| **C1** | **GEM AES** (~45 fonctions) | ⏳ stubs : les appels **ne plantent pas** mais retournent des valeurs factices (`APPL_INIT()`→1, `WIND_OPEN(7,…)`→7 = 1er argument). Aucun arbre `OBJECT`, aucun événement | Backend Fenêtre/GRAF/AES complet. **Décision produit requise** : PhoenixBasic supporte-t-il les fenêtres GEM, ou reste-t-il console + framebuffer ANSI ? À trancher avant d'écrire une ligne |
-| **C2** | `ON MENU …` (6 variantes) | ⏳ parsé, sans effet | Dépend de C1 |
-| **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ⏳ `INTIN/PTSIN/WORK_OUT` retournent 0 ; `CONTRL` inutilisable en position d'instruction (`tok=266`) | Interface VDI sur tableaux de paramètres + backend `gfx` |
-| **C4** | **MAT** | ⚠️ Audit **terminé** le 2026-10-20 (16 formes exécutées, table dans **D8'**) : `SET`/`CPY`/`TRANS`/`PRINT` ✅ ; `ADD`/`SUB`/`MUL`/`ABS`/`DET` exécutés mais **faux** ; `CLR`/`ONE`/`CON`/`IDENTITY`/`NEG`/scalaire/`READ` refusés. `INV`/`RANG`/`NORM`/`INPUT` n'ont toujours **aucune** sonde et ne doivent pas être considérés comme faits | D8' d'abord : une seule correction de câblage d'opérande fait basculer `ADD`/`SUB`/`MUL`/`ABS` ensemble ; puis **D4** (`XCPY`, `NEG`), puis sondes `INV`/`RANG`/`NORM`/`INPUT` |
+| **C1** | **GEM AES** (~45 fonctions) | ⏸️ **clos par la décision produit** : stubs retournant des valeurs factices inoffensives (`APPL_INIT()`→1, `WIND_OPEN(7,…)`→7), sondés `STUB`. Les énoncés `WINDOW`/`CLEARW`/`TITLEW` existants dessinent dans le framebuffer ANSI — c'est le produit | Rien : l'arbre `OBJECT` et les événements GEM sont **hors périmètre** par décision, pas par dette |
+| **C2** | `ON MENU …` (6 variantes) | ⏸️ **clos par la même décision** (dépendait de C1) : parsé, sans effet — documenté comme tel | Rien |
+| **C3** | **VDI** (`CONTRL`, `INTIN/INTOUT/PTSIN/PTSOUT`, `V_*`) | ⏳ `INTIN/INTOUT/PTSIN/PTSOUT/WORK_OUT` retournent 0 (contrat de la décision). `CONTRL` reste inutilisable en position d'instruction (`tok=266`) — même classe de panne que D12 | Le backend `gfx` ANSI existe déjà ; **reste une chose** : câbler l'énoncé `CONTRL` (au minimum parsé + remplissage honeste du tableau, ou refus à l'erreur 9 comme `CALL`/D22) |
+| **C4** | **MAT** | ✅ **clos le 2026-12-13** : les 14 formes du cahier §11.2 sont justes et sondées (`ADD`/`SUB`/`MUL`/`DET`/`RANG`/`NORM`/`INV`/`READ`/`BASE`/…), plus `XCPY` selon le manuel et le produit scalaire ; `ABS(matrice)`, forme hors cahier, est refusée explicitement | Rien |
 | **C5** | **Fichiers random** `FIELD`/`GET#`/`PUT#`/`LSET`/`RSET`/`RECORD` | ✅ **fait le 2026-10-23** : table de champs par canal, buffer à la taille de l'enregistrement, `LSET`/`RSET` justifiés, `RECORD #n,r`, numérotation 1-based | La forme `FIELD #n, num AT(pointeur)` du manuel (variables numériques dans l'enregistrement) reste hors périmètre |
-| **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ⏳ `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT` retournent 0, `SHEL_FIND` **nu** retourne 1, `MERGE` est **no-op silencieux** (`parser.c:834`). ⚠️ aucun de ces stubs ne dépile ses arguments : `SHEL_FIND(0)` rend 0 (**D14**) | Dépiler `argc` dans les stubs (**D14**), `SHEL_READ` (cmdline hôte), `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
-| **C7** | **`W:` / `L:`** (passage typé par référence) | ❌ **parsé mais sans effet** : `W:incw(x)` avec `v = v + 1` laisse `x = 5` | AST + call frames : encapsuler l'argument en word/long partagé |
+| **C6** | **Shell / processus** | ✅ `SYSTEM`, `EXEC`, `CHAIN` (testé) ; ✅ `SHEL_ENVRN`. ✅ **D14 corrigé le 2026-10-23** : les stubs dépilent `argc_call` — `SHEL_FIND` rend 1 avec ou sans argument. ⏳ `SHEL_READ`/`SHEL_WRITE`/`SHEL_GET`/`SHEL_PUT` retournent 0, `MERGE` est **no-op silencieux** | `SHEL_READ` (cmdline hôte), `SHEL_WRITE`, `MERGE` (sémantique sans table de lignes à définir) |
+| **C7** | **`W:` / `L:`** | ✅ **la forme du manuel est faite le 2026-12-13** : préfixes `L:`/`W:` en argument d'appel système (`XBIOS(5,L:x,…)`), sondées D6. ⏳ le passage typé **par référence** de `PROCEDURE` (`W:incw(x)`) reste sans effet — mais le manuel ne documente `L:`/`W:` **que** pour les appels système et `CALL` : cette attente n'a pas de source | Avant d'écrire du code : **trouver la référence** GFA qui définit ce passage (règle AGENTS : citer avant d'ouvrir). À défaut, clore comme « hors manuel » et retirer la sonde C7 de l'attente |
 | **C8** | **TOS** (GEMDOS/BIOS/XBIOS étendu) | ✅ **26 appels GEMDOS réels** dans `tos.c` (+ 5 BIOS, + 8 XBIOS), `GEMDOS()/BIOS()/XBIOS()` émis. ⏳ le reste de la table → `-32` (EINVFN) | `Fgetdta/Fsetdta/Fsfirst/Fsnext`, XBIOS `Setscreen/Setpalette`, `Pexec` (optionnel) |
 
 ---
@@ -743,12 +758,12 @@ d'instruction `WAVE`) →
 
 | Fichier | À faire | C |
 |---|---|---|
-| `src/runtime/vm_statement.c` | garde `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) | AES/VDI |
+| `src/runtime/vm_statement.c` | ✅ `OP_RESUME` (**D5**), `MAT CLR/ONE/CON/ABS` (**D8'**) faits | énoncé `CONTRL` (fenêtres AES/VDI : clos par décision 2026-12-13) |
 | `src/io/files.c` + `src/runtime/vm_statement.c` | ✅ fait le 2026-10-23 : `;`/`,` de `PRINT #` avec colonne d'impression par canal (**D18**) ; `EOF` sur la position du pointeur (**D19**) ; `LOC` en octets (**D20**) | buffer champs random I/O (**D3**) — `BGET`/`BPUT` (**D1**) n'avait rien à corriger |
 | `src/lexer/keywords.c` | ✅ fait le 2026-10-23 : `{"CEIL", TOK_CEIL_TOK}` (**D10**) ; `tools/check_keywords.py` bloque désormais tout `TOK_` câblé mais non lexé | mapper `STICK`/`STRIG`/`PAD`/`TOUCH` le jour où ils doivent être revendiqués |
 | `src/parser/parser.c` | ✅ `FIELD` multi-champs et `RECORD` le 2026-10-23 (**D2**) · `MAT XCPY`/`NEG`/`CLR` (**D4**, **D8'**), scalaire `MAT a = 3*a()` (**D8'**), handler d'instruction `WAVE` (**D12**), préfixes `L:`/`W:` en argument d'appel système le 2026-12-13 (**D6**), `POLYLINE n,x(),y() OFFSET`, `CALL` parsé + refus erreur 9 (**D22**) le 2026-12-13 | `CONTRL`, `SHEL_*`, `MERGE` |
-| `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | champs AES/VDI, call frames typés |
-| `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | `DRAW(q)` (B-5), AES/VDI/SHEL |
+| `src/codegen/codegen.c` | câbler le **nom du second opérande** des expressions `MAT` (`codegen.c:1108-1117`, **D8'**), handlers `BITBLT`/`VSETCOLOR`/`ARECT`/`BOUNDARY`/`DRAW(q)` (B-1…B-5) | call frames typés (**si** une source GFA les définit) |
+| `src/runtime/vm_builtin.c` | ✅ fait le 2026-10-23 : `case TOK_CINT` (**D10**), stubs `SHEL_*` qui dépilent `argc` (**D14**), `KEY n,s$` sans echo (**D13**) | SHEL_* / MERGE (fenêtres AES/VDI : clos par décision) |
 | `src/runtime/vm_statement.c` + `src/events/events.c` | ✅ **fait le 2026-10-23** : étiquette résolue, callback enregistré, GOSUB joué par la boucle VM (`timer_pending_ip`) | `ON MENU`, break |
 | `src/utils/os_layer.c` | ✅ fait le 2026-10-23 : `ESC Y` (VT-52) sous `#ifdef GFA_TARGET_MINT` seulement (**D16**) · fait le 2026-12-13 : périphériques `CON:`/`STD:`/`VID:`/`LST:`/`PRN:` et garde `fclose` sur les flux standards (**D6**) | domaine `__unix__` ; périphériques série `AUX:`/`MID:`/`IKB:` |
 | formatage `PRINT` (`vm_statement.c`, `tests/test_print.c`) | format `^` (exposant) de `PRINT USING` (**D15**) | — |
